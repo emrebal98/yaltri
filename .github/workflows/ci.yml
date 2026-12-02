@@ -11,6 +11,12 @@ on:
     branches: [main]
     paths-ignore: ["**.md", "LICENSE"]
   workflow_dispatch:
+  # GitHub evicts a cache not used for 7 days. When nothing is merged for a
+  # week, main's cache disappears and every pull request builds GPUI and
+  # all dependencies from scratch (~15-20 min instead of ~1-2). A daily run
+  # on main touches the cache so it stays; with a warm cache it takes ~2 min.
+  schedule:
+    - cron: "17 4 * * *"
 
 # A newer push to a pull request replaces its running check; runs on main
 # finish, so each merge leaves a saved cache.
@@ -49,6 +55,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+
+      # Link with mold on Linux: the test step links many binaries that pull
+      # in all of GPUI, and mold links them several times faster than the
+      # default linker. The action makes mold the system linker, so it works
+      # with the runner's GCC 11 (which has no -fuse-ld=mold).
+      - uses: rui314/setup-mold@v1
+        if: runner.os == 'Linux'
 
       # Only main saves (pull requests restore main's): each saved cache is
       # 1-1.5 GB, and per-PR copies filled the repo's 10 GB cache quota.
