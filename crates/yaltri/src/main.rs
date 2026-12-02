@@ -11,6 +11,7 @@ mod install;
 #[cfg(target_os = "linux")]
 mod uninstall_linux;
 mod launcher;
+mod media;
 mod picker;
 mod picker_zoom;
 mod settings_view;

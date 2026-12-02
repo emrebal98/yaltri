@@ -62,6 +62,28 @@
 "tool.launcher" = "Search"
 "tool.picker" = "Color picker"
 "tool.battery" = "Battery"
+"tool.media" = "Media"
+
+# Media player control
+"settings.media.description" = "Send play-pause, next and previous to the player you choose, not whatever played last"
+"settings.media.shortcuts" = "Shortcuts"
+"settings.media.play_pause" = "Play / pause"
+"settings.media.next" = "Next"
+"settings.media.previous" = "Previous"
+"settings.media.capture" = "Media keys"
+"settings.media.capture_label" = "Capture the keyboard's media keys"
+"settings.media.capture_hint" = "The play/pause, next and previous keys control your chosen player"
+"settings.media.capture_hint_wayland" = "The play/pause, next and previous keys control your chosen player; the key only acts while a listed player is running, and some desktops may ask you to allow it"
+"settings.media.targets" = "Players"
+"settings.media.prefer_playing" = "Follow the playing player"
+"settings.media.prefer_playing_hint" = "Control whichever listed player is playing, instead of always the top running one. Handy when you switch between several music apps."
+"settings.media.targets_hint" = "The first running player in this list is controlled. Reorder with the arrows."
+"settings.media.detected" = "Running now"
+"settings.media.refresh" = "Refresh"
+"settings.media.add" = "Add"
+"settings.media.no_targets" = "No players chosen yet. Add one from the running players below."
+"settings.media.nothing_running" = "No media player is running. Open one and hit Refresh."
+"settings.media.none_detected" = "No media player is running. Start one, then it shows up here to add."
 
 # Shortcut recorder
 "shortcut.click_to_change" = "Click to change"

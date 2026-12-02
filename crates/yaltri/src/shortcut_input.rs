@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use gpui_kit::BorrowAppContext;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     BoxShadow, Context, ElementId, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeystrokeEvent,
@@ -86,7 +87,7 @@ impl ShortcutInput {
             // Never leave hotkeys suspended if the window closes mid-recording.
             cx.on_release(|this, cx| {
                 if this.recording {
-                    cx.global_mut::<Daemon>().set_hotkeys_suspended(false);
+                    cx.update_global::<Daemon, _>(|d, cx| d.set_hotkeys_suspended(false, cx));
                 }
             }),
         ];
@@ -138,7 +139,7 @@ impl ShortcutInput {
         self.recording = true;
         self.error = None;
         self.held = Modifiers::default();
-        cx.global_mut::<Daemon>().set_hotkeys_suspended(true);
+        cx.update_global::<Daemon, _>(|d, cx| d.set_hotkeys_suspended(true, cx));
         self.focus.focus(window, cx);
 
         // Take every keystroke in this window before normal dispatch, so
@@ -218,7 +219,7 @@ impl ShortcutInput {
         self.deactivated = None;
         self.held = Modifiers::default();
         self.error = None;
-        cx.global_mut::<Daemon>().set_hotkeys_suspended(false);
+        cx.update_global::<Daemon, _>(|d, cx| d.set_hotkeys_suspended(false, cx));
         cx.notify();
     }
 

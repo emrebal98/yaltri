@@ -7,12 +7,12 @@ use std::time::Duration;
 use anyhow::Result;
 use futures::StreamExt as _;
 use futures::channel::mpsc;
-use gpui_kit::{AnyWindowHandle, App, Entity, Global, QuitMode, WeakEntity};
+use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Entity, Global, QuitMode, WeakEntity};
 use yaltri_apps::AppsProvider;
 use yaltri_calc::CalcProvider;
 use yaltri_color::{ColorHistory, Rgb};
 use yaltri_core::paths::Paths;
-use yaltri_core::{Command, History, SearchProvider, Settings, ToolId};
+use yaltri_core::{Command, History, MediaAction, SearchProvider, Settings, ToolId};
 use yaltri_files::{FileIndexer, FilesProvider, Scope};
 use yaltri_platform::CommandSender;
 use yaltri_platform::hotkeys::{HotkeyError, Hotkeys};
@@ -60,6 +60,8 @@ pub struct Daemon {
     hotkeys: Option<Hotkeys>,
     /// True while a shortcut is being recorded in settings.
     hotkeys_suspended: bool,
+    /// Collapses a held media key's auto-repeat into one action.
+    pub media_debounce: crate::media::Debounce,
     /// Where the updater stands (`update`).
     pub update: UpdateState,
     /// GNOME desktops: our shortcuts live there as custom shortcuts (see
@@ -75,6 +77,16 @@ pub struct Daemon {
 }
 
 impl Global for Daemon {}
+
+/// One registered global shortcut. `id` is stable and unique even across
+/// Media's several shortcuts (own play-pause/next/previous and captured
+/// media keys); `tool` attributes errors; `command` is what a press runs.
+struct HotkeyBinding {
+    id: String,
+    tool: ToolId,
+    command: Command,
+    spec: String,
+}
 
 const HOTKEY_RETRY: Duration = Duration::from_secs(20);
 /// How often the tray checks the taskbar theme (no event for it).
@@ -135,6 +147,7 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
                 tray_apps_light: yaltri_platform::icon::apps_use_light_theme(),
                 hotkeys: None,
                 hotkeys_suspended: false,
+                media_debounce: crate::media::Debounce::default(),
                 update: UpdateState::Idle,
                 #[cfg(target_os = "linux")]
                 gnome,
@@ -143,7 +156,7 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
                 files: None,
                 apps: None,
             };
-            daemon.start_platform_services();
+            daemon.start_platform_services(cx);
             daemon.rebuild_search();
             cx.set_global(daemon);
 
@@ -156,7 +169,7 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
             cx.spawn(async move |cx| {
                 loop {
                     cx.background_executor().timer(HOTKEY_RETRY).await;
-                    cx.update(|cx| cx.global_mut::<Daemon>().retry_failed_hotkeys());
+                    cx.update(|cx| cx.update_global::<Daemon, _>(|d, cx| d.retry_failed_hotkeys(cx)));
                 }
             })
             .detach();
@@ -203,7 +216,7 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
 
 impl Daemon {
     /// Tray + hotkeys. Both must be created on the main thread (Windows).
-    fn start_platform_services(&mut self) {
+    fn start_platform_services(&mut self, cx: &mut App) {
         // Lets the dock, app grid and System Monitor find our icon.
         #[cfg(target_os = "linux")]
         match yaltri_platform::autostart::install_app_entry(include_str!("../../../assets/brand/app-icon.svg")) {
@@ -237,7 +250,7 @@ impl Daemon {
         } else {
             tracing::info!("no global hotkey support in this session; bind `yaltri toggle <tool>` in the desktop settings");
         }
-        self.apply_hotkeys();
+        self.apply_hotkeys(cx);
     }
 
     /// Search · Color picker · Settings, separator, Quit.
@@ -265,6 +278,8 @@ impl Daemon {
                     ToolId::Picker => "pipette",
                     // Has its own tray icons.
                     ToolId::Battery => return None,
+                    // No window to toggle from the tray; runs through shortcuts.
+                    ToolId::Media => return None,
                 };
                 let spec = self.settings.hotkey(tool);
                 let shortcut = (!spec.is_empty()
@@ -329,7 +344,7 @@ impl Daemon {
 
     /// Releases every global hotkey (while a shortcut is being recorded, so
     /// the keys reach the recorder) or restores them from settings.
-    pub fn set_hotkeys_suspended(&mut self, suspended: bool) {
+    pub fn set_hotkeys_suspended(&mut self, suspended: bool, cx: &mut App) {
         self.hotkeys_suspended = suspended;
         if suspended {
             if let Some(hotkeys) = self.hotkeys.as_mut() {
@@ -338,7 +353,7 @@ impl Daemon {
             #[cfg(target_os = "linux")]
             self.apply_portal_shortcuts(&[]);
         } else {
-            self.apply_hotkeys();
+            self.apply_hotkeys(cx);
         }
     }
 
@@ -358,15 +373,10 @@ impl Daemon {
         false
     }
 
-    fn apply_hotkeys(&mut self) {
-        let bindings: Vec<(ToolId, String)> = ToolId::ALL
-            .into_iter()
-            .filter(|t| self.settings.is_enabled(*t) && is_implemented(*t))
-            .map(|t| (t, self.settings.hotkey(t).to_owned()))
-            .filter(|(_, spec)| !spec.trim().is_empty())
-            .collect();
+    fn apply_hotkeys(&mut self, cx: &mut App) {
+        let bindings = self.hotkey_bindings();
         #[cfg(target_os = "linux")]
-        if let Some(errors) = self.apply_gnome_shortcuts(&bindings) {
+        if let Some(errors) = self.apply_gnome_shortcuts(&bindings, cx) {
             self.set_hotkey_errors(errors);
             return;
         }
@@ -377,16 +387,66 @@ impl Daemon {
         let Some(hotkeys) = self.hotkeys.as_mut() else {
             return;
         };
-        let errors = hotkeys.apply(&bindings);
+        let pairs: Vec<(ToolId, Command, String)> =
+            bindings.iter().map(|b| (b.tool, b.command, b.spec.clone())).collect();
+        let errors = hotkeys.apply(&pairs);
         self.set_hotkey_errors(errors);
     }
 
+    /// Every active shortcut: each enabled tool's own shortcut running its
+    /// command, plus Media's play-pause/next/previous shortcuts and, when
+    /// capture is on, the physical media keys — each with a stable, unique id.
+    fn hotkey_bindings(&self) -> Vec<HotkeyBinding> {
+        let mut out = Vec::new();
+        for tool in ToolId::ALL.into_iter().filter(|t| self.settings.is_enabled(*t) && is_implemented(*t)) {
+            if tool == ToolId::Media {
+                let m = &self.settings.media;
+                let own = [
+                    (MediaAction::PlayPause, m.hotkey.as_str()),
+                    (MediaAction::Next, m.next_hotkey.as_str()),
+                    (MediaAction::Previous, m.prev_hotkey.as_str()),
+                ];
+                for (action, spec) in own {
+                    if !spec.trim().is_empty() {
+                        out.push(HotkeyBinding {
+                            id: format!("media-{}", action.as_str()),
+                            tool,
+                            command: Command::Media(action),
+                            spec: spec.to_owned(),
+                        });
+                    }
+                }
+                if m.capture_media_keys {
+                    for action in [MediaAction::PlayPause, MediaAction::Next, MediaAction::Previous] {
+                        out.push(HotkeyBinding {
+                            id: format!("media-capture-{}", action.as_str()),
+                            tool,
+                            command: Command::Media(action),
+                            spec: yaltri_platform::media::spec_for(action).to_owned(),
+                        });
+                    }
+                }
+            } else {
+                let spec = self.settings.hotkey(tool);
+                if !spec.trim().is_empty() {
+                    out.push(HotkeyBinding {
+                        id: tool.to_string(),
+                        tool,
+                        command: Command::Toggle(tool),
+                        spec: spec.to_owned(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// GNOME: frees `bindings` from GNOME's own shortcuts and sets them up as
-    /// custom shortcuts running `yaltri toggle <tool>`. `None` off GNOME.
+    /// custom shortcuts running `yaltri <command>`. `None` off GNOME.
     #[cfg(target_os = "linux")]
-    fn apply_gnome_shortcuts(&mut self, bindings: &[(ToolId, String)]) -> Option<Vec<HotkeyError>> {
+    fn apply_gnome_shortcuts(&mut self, bindings: &[HotkeyBinding], cx: &mut App) -> Option<Vec<HotkeyError>> {
         let (gnome, applied) = self.gnome.as_mut()?;
-        let specs: Vec<String> = bindings.iter().map(|(_, spec)| spec.clone()).collect();
+        let specs: Vec<String> = bindings.iter().map(|b| b.spec.clone()).collect();
         if applied.as_ref() == Some(&specs) {
             return Some(self.hotkey_errors.clone());
         }
@@ -394,18 +454,30 @@ impl Daemon {
         let exe = if exe.contains([' ', '\'', '"']) { format!("'{}'", exe.replace('\'', "'\\''")) } else { exe };
         let gnome_bindings: Vec<_> = bindings
             .iter()
-            .map(|(tool, spec)| yaltri_platform::gnome_keys::Binding {
-                id: tool.to_string(),
-                name: format!("Yaltri: {}", crate::settings_view::tool_name(*tool)),
-                spec: spec.clone(),
-                command: format!("{exe} toggle {tool}"),
+            .map(|b| yaltri_platform::gnome_keys::Binding {
+                id: b.id.clone(),
+                name: format!("Yaltri: {}", crate::settings_view::tool_name(b.tool)),
+                spec: b.spec.clone(),
+                command: format!("{exe} {}", b.command),
             })
             .collect();
-        let failed = gnome.apply(&gnome_bindings);
+        // Bind now (fast); give the freed keys back after the delay off the UI
+        // thread, so toggling a tool on/off does not block on the wait.
+        let failed = gnome.apply_bind_only(&gnome_bindings);
+        let generation = gnome.giveback_generation();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(yaltri_platform::gnome_keys::GIVE_BACK_DELAY).await;
+            cx.update(|cx| {
+                if let Some((gnome, _)) = cx.global_mut::<Daemon>().gnome.as_mut() {
+                    gnome.give_back_deferred(generation);
+                }
+            });
+        })
+        .detach();
         let errors: Vec<HotkeyError> = bindings
             .iter()
-            .filter(|(tool, _)| failed.contains(&tool.to_string()))
-            .map(|(tool, _)| HotkeyError { tool: *tool, kind: yaltri_platform::hotkeys::HotkeyErrorKind::InUse })
+            .filter(|b| failed.contains(&b.id))
+            .map(|b| HotkeyError { tool: b.tool, kind: yaltri_platform::hotkeys::HotkeyErrorKind::InUse })
             .collect();
         // Failures are retried by `retry_failed_hotkeys`.
         *applied = errors.is_empty().then_some(specs);
@@ -416,7 +488,7 @@ impl Daemon {
     /// they changed (the desktop may ask the user to approve them). `false`
     /// when the portal is not in use.
     #[cfg(target_os = "linux")]
-    fn apply_portal_shortcuts(&mut self, bindings: &[(ToolId, String)]) -> bool {
+    fn apply_portal_shortcuts(&mut self, bindings: &[HotkeyBinding]) -> bool {
         let suspended = self.hotkeys_suspended;
         let Some((portal, applied)) = self.portal.as_mut() else {
             return false;
@@ -426,11 +498,11 @@ impl Daemon {
         } else {
             bindings
                 .iter()
-                .map(|(tool, spec)| yaltri_platform::portal_keys::PortalBinding {
-                    id: tool.to_string(),
-                    description: format!("Yaltri: {}", crate::settings_view::tool_name(*tool)),
-                    spec: spec.clone(),
-                    command: Command::Toggle(*tool),
+                .map(|b| yaltri_platform::portal_keys::PortalBinding {
+                    id: b.id.clone(),
+                    description: format!("Yaltri: {}", crate::settings_view::tool_name(b.tool)),
+                    spec: b.spec.clone(),
+                    command: b.command,
                 })
                 .collect()
         };
@@ -453,15 +525,15 @@ impl Daemon {
         self.hotkey_errors = errors;
     }
 
-    fn retry_failed_hotkeys(&mut self) {
+    fn retry_failed_hotkeys(&mut self, cx: &mut App) {
         if self.hotkeys_suspended || self.hotkey_errors.is_empty() {
             return;
         }
-        self.apply_hotkeys();
+        self.apply_hotkeys(cx);
     }
 
     /// Persists `settings` and re-applies everything that depends on them.
-    pub fn update_settings(&mut self, settings: Settings) -> Result<()> {
+    pub fn update_settings(&mut self, settings: Settings, cx: &mut App) -> Result<()> {
         settings.save(&self.paths.settings_file())?;
         if settings.games != self.settings.games
             && let Some(apps) = &self.apps
@@ -481,7 +553,7 @@ impl Daemon {
             self.battery_checked = false;
             self.set_battery(Vec::new());
         }
-        self.apply_hotkeys();
+        self.apply_hotkeys(cx);
         self.rebuild_search();
         let menu = self.tray_menu();
         if let Some(tray) = self.tray.as_mut() {
@@ -590,7 +662,7 @@ fn first_run_setup(settings: &Settings, paths: &Paths) {
 
 /// Tools that have a UI. All of them, for now; new tools start here as false.
 pub fn is_implemented(tool: ToolId) -> bool {
-    matches!(tool, ToolId::Launcher | ToolId::Picker | ToolId::Battery)
+    matches!(tool, ToolId::Launcher | ToolId::Picker | ToolId::Battery | ToolId::Media)
 }
 
 /// Light/dark from the OS. Re-read before every command (each one opens or
@@ -618,6 +690,9 @@ fn handle(cmd: Command, cx: &mut App) {
                 crate::battery::toggle(cx);
             }
         }
+        // Media has no window to toggle; a stray toggle is a no-op.
+        Command::Toggle(ToolId::Media) => {}
+        Command::Media(action) => crate::media::handle(action, cx),
         Command::Settings => settings_view::open(cx),
         Command::Update => match cx.global::<Daemon>().update.clone() {
             UpdateState::Ready { release, file } => match update::install(&file) {
