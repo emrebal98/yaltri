@@ -26,7 +26,8 @@ impl CalcProvider {
         let expr = input.strip_prefix('=').unwrap_or(input).trim();
         // Bare words like "notepad" or "c" (speed of light) would evaluate;
         // only treat input as math if it has a digit or was forced with '='.
-        if expr.is_empty() || (!input.starts_with('=') && !expr.chars().any(|c| c.is_ascii_digit())) {
+        if expr.is_empty() || (!input.starts_with('=') && !expr.chars().any(|c| c.is_ascii_digit()))
+        {
             return None;
         }
 
@@ -101,7 +102,11 @@ mod tests {
 
     #[test]
     fn equals_prefix_forces_math() {
-        assert!(eval("=pi").unwrap().starts_with("approx. 3.14"), "{:?}", eval("=pi"));
+        assert!(
+            eval("=pi").unwrap().starts_with("approx. 3.14"),
+            "{:?}",
+            eval("=pi")
+        );
     }
 
     #[test]
@@ -127,7 +132,9 @@ mod tests {
     fn copy_value_drops_approx_prefix() {
         let items = CalcProvider::new().query("1/3");
         assert!(items[0].title.starts_with("approx. "), "{}", items[0].title);
-        let ItemAction::CopyText(copied) = &items[0].action else { panic!() };
+        let ItemAction::CopyText(copied) = &items[0].action else {
+            panic!()
+        };
         assert!(copied.starts_with("0.33"), "{copied}");
     }
 }

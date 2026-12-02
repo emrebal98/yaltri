@@ -26,7 +26,9 @@ pub fn save(index: &FileIndex, fingerprint: u64, path: &Path) -> Result<()> {
     }
     let tmp = path.with_extension("idx.tmp");
     {
-        let mut w = BufWriter::new(File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?);
+        let mut w = BufWriter::new(
+            File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?,
+        );
         w.write_all(MAGIC)?;
         w.write_all(&VERSION.to_le_bytes())?;
         w.write_all(&fingerprint.to_le_bytes())?;
@@ -83,8 +85,7 @@ pub fn load(path: &Path, fingerprint: u64) -> Result<FileIndex> {
             name_len: u16::from_le_bytes(chunk[8..10].try_into()?),
             flags: chunk[10],
         };
-        let valid = e.name_off >= prev_off
-            && valid_name(&lower, e.name_off, e.name_len);
+        let valid = e.name_off >= prev_off && valid_name(&lower, e.name_off, e.name_len);
         if !valid {
             bail!("corrupt index: bad entry");
         }
@@ -104,7 +105,9 @@ pub fn load(path: &Path, fingerprint: u64) -> Result<FileIndex> {
         let id = u32::from_le_bytes(chunk[0..4].try_into()?);
         let off = u32::from_le_bytes(chunk[4..8].try_into()?);
         let valid = cased.last().is_none_or(|&(prev, _)| id > prev)
-            && entries.get(id as usize).is_some_and(|e| e.is_cased() && valid_name(&originals, off, e.name_len));
+            && entries
+                .get(id as usize)
+                .is_some_and(|e| e.is_cased() && valid_name(&originals, off, e.name_len));
         if !valid {
             bail!("corrupt index: bad cased entry");
         }
@@ -116,7 +119,9 @@ pub fn load(path: &Path, fingerprint: u64) -> Result<FileIndex> {
 /// `len` bytes of UTF-8 followed by the `\0` terminator at `off`.
 fn valid_name(arena: &Arena, off: u32, len: u16) -> bool {
     arena.get(off, len as usize + 1).is_some()
-        && arena.get(off, len as usize).is_some_and(|b| std::str::from_utf8(b).is_ok())
+        && arena
+            .get(off, len as usize)
+            .is_some_and(|b| std::str::from_utf8(b).is_ok())
 }
 
 fn read_u32(r: &mut impl Read) -> Result<u32> {

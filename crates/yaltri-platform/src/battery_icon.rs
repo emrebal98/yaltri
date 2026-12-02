@@ -43,9 +43,20 @@ struct Palette {
     charging: &'static str,
 }
 
-const DARK: Palette = Palette { track: "#4D4D4D", ink: "#FFFFFF", unknown: "#8A8A8A", low: "#E5484D", charging: "#3DD68C" };
-const LIGHT: Palette =
-    Palette { track: "#C4C4C4", ink: "#1A1A1A", unknown: "#7A7A7A", low: "#E5484D", charging: "#18794E" };
+const DARK: Palette = Palette {
+    track: "#4D4D4D",
+    ink: "#FFFFFF",
+    unknown: "#8A8A8A",
+    low: "#E5484D",
+    charging: "#3DD68C",
+};
+const LIGHT: Palette = Palette {
+    track: "#C4C4C4",
+    ink: "#1A1A1A",
+    unknown: "#7A7A7A",
+    low: "#E5484D",
+    charging: "#18794E",
+};
 
 impl Palette {
     fn tone(&self, tone: Tone) -> &'static str {
@@ -71,8 +82,22 @@ struct Grid {
     dash: (u32, u32, u32),
 }
 
-const G16: Grid = Grid { size: 16, glyph_h: 9, keyboard_x: 1, keyboard_w: 14, digits_y: 10, dash: (6, 13, 3) };
-const G24: Grid = Grid { size: 24, glyph_h: 14, keyboard_x: 1, keyboard_w: 22, digits_y: 15, dash: (9, 19, 4) };
+const G16: Grid = Grid {
+    size: 16,
+    glyph_h: 9,
+    keyboard_x: 1,
+    keyboard_w: 14,
+    digits_y: 10,
+    dash: (6, 13, 3),
+};
+const G24: Grid = Grid {
+    size: 24,
+    glyph_h: 14,
+    keyboard_x: 1,
+    keyboard_w: 22,
+    digits_y: 15,
+    dash: (9, 19, 4),
+};
 
 /// The device's shapes in `COLOR`, with their offset on the grid.
 fn glyph(kind: DeviceKind, grid: &Grid) -> (&'static str, &'static str) {
@@ -127,31 +152,58 @@ fn digit_rows(c: char, grid: &Grid) -> Option<&'static [&'static str]> {
         ('7', true) => &["####", "   #", "  # ", "  # ", " #  ", " #  "],
         ('8', true) => &[" ## ", "#  #", " ## ", "#  #", "#  #", " ## "],
         ('9', true) => &[" ## ", "#  #", "#  #", " ###", "   #", " ## "],
-        ('0', false) => &[" ### ", "#   #", "#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### "],
+        ('0', false) => &[
+            " ### ", "#   #", "#   #", "#   #", "#   #", "#   #", "#   #", "#   #", " ### ",
+        ],
         ('1', false) => &[" #", "##", " #", " #", " #", " #", " #", " #", " #"],
-        ('2', false) => &[" ### ", "#   #", "    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#####"],
-        ('3', false) => &[" ### ", "#   #", "    #", "    #", " ### ", "    #", "    #", "#   #", " ### "],
-        ('4', false) => &["#   #", "#   #", "#   #", "#   #", "#####", "    #", "    #", "    #", "    #"],
-        ('5', false) => &["#####", "#    ", "#    ", "#### ", "    #", "    #", "    #", "#   #", " ### "],
-        ('6', false) => &[" ### ", "#    ", "#    ", "#### ", "#   #", "#   #", "#   #", "#   #", " ### "],
-        ('7', false) => &["#####", "    #", "    #", "   # ", "   # ", "  #  ", "  #  ", "  #  ", "  #  "],
-        ('8', false) => &[" ### ", "#   #", "#   #", "#   #", " ### ", "#   #", "#   #", "#   #", " ### "],
-        ('9', false) => &[" ### ", "#   #", "#   #", "#   #", " ####", "    #", "    #", "    #", " ### "],
+        ('2', false) => &[
+            " ### ", "#   #", "    #", "    #", "   # ", "  #  ", " #   ", "#    ", "#####",
+        ],
+        ('3', false) => &[
+            " ### ", "#   #", "    #", "    #", " ### ", "    #", "    #", "#   #", " ### ",
+        ],
+        ('4', false) => &[
+            "#   #", "#   #", "#   #", "#   #", "#####", "    #", "    #", "    #", "    #",
+        ],
+        ('5', false) => &[
+            "#####", "#    ", "#    ", "#### ", "    #", "    #", "    #", "#   #", " ### ",
+        ],
+        ('6', false) => &[
+            " ### ", "#    ", "#    ", "#### ", "#   #", "#   #", "#   #", "#   #", " ### ",
+        ],
+        ('7', false) => &[
+            "#####", "    #", "    #", "   # ", "   # ", "  #  ", "  #  ", "  #  ", "  #  ",
+        ],
+        ('8', false) => &[
+            " ### ", "#   #", "#   #", "#   #", " ### ", "#   #", "#   #", "#   #", " ### ",
+        ],
+        ('9', false) => &[
+            " ### ", "#   #", "#   #", "#   #", " ####", "    #", "    #", "    #", " ### ",
+        ],
         _ => return None,
     })
 }
 
 /// `n` as 1 px rects, centered, on the digit rows.
 fn number_cells(n: u8, grid: &Grid) -> String {
-    let glyphs: Vec<&[&str]> = n.to_string().chars().filter_map(|c| digit_rows(c, grid)).collect();
-    let width: usize = glyphs.iter().map(|g| g[0].len()).sum::<usize>() + glyphs.len().saturating_sub(1);
+    let glyphs: Vec<&[&str]> = n
+        .to_string()
+        .chars()
+        .filter_map(|c| digit_rows(c, grid))
+        .collect();
+    let width: usize =
+        glyphs.iter().map(|g| g[0].len()).sum::<usize>() + glyphs.len().saturating_sub(1);
     let mut x = (grid.size as usize).saturating_sub(width) / 2;
     let mut out = String::new();
     for rows in glyphs {
         for (dy, row) in rows.iter().enumerate() {
             for (dx, c) in row.chars().enumerate() {
                 if c == '#' {
-                    out.push_str(&format!("M{} {}h1v1h-1z", x + dx, grid.digits_y as usize + dy));
+                    out.push_str(&format!(
+                        "M{} {}h1v1h-1z",
+                        x + dx,
+                        grid.digits_y as usize + dy
+                    ));
                 }
             }
         }
@@ -170,7 +222,12 @@ fn filled(percent: u8, span: u32) -> u32 {
 /// The icon as an SVG on its grid.
 fn svg(gauge: &Gauge, grid: &Grid, p: &Palette) -> String {
     let (offset, shapes) = glyph(gauge.kind, grid);
-    let draw = |color: &str| format!(r#"<g transform="translate({offset})">{}</g>"#, shapes.replace("COLOR", color));
+    let draw = |color: &str| {
+        format!(
+            r#"<g transform="translate({offset})">{}</g>"#,
+            shapes.replace("COLOR", color)
+        )
+    };
     let size = grid.size;
     let Some((number, tone)) = gauge.number else {
         let (x, y, w) = grid.dash;
@@ -184,13 +241,22 @@ fn svg(gauge: &Gauge, grid: &Grid, p: &Palette) -> String {
     let mut defs = String::new();
     let mut fills = String::new();
     let mut clip = |i: usize, (x, y, w, h): (u32, u32, u32, u32), tone: Tone| {
-        defs.push_str(&format!(r#"<clipPath id="f{i}"><rect x="{x}" y="{y}" width="{w}" height="{h}"/></clipPath>"#));
-        fills.push_str(&format!(r#"<g clip-path="url(#f{i})">{}</g>"#, draw(p.tone(tone))));
+        defs.push_str(&format!(
+            r#"<clipPath id="f{i}"><rect x="{x}" y="{y}" width="{w}" height="{h}"/></clipPath>"#
+        ));
+        fills.push_str(&format!(
+            r#"<g clip-path="url(#f{i})">{}</g>"#,
+            draw(p.tone(tone))
+        ));
     };
     match gauge.kind {
         DeviceKind::Keyboard => {
             if let Some(f) = gauge.fills[0] {
-                clip(0, (grid.keyboard_x, 0, filled(f.percent, grid.keyboard_w), size), f.tone);
+                clip(
+                    0,
+                    (grid.keyboard_x, 0, filled(f.percent, grid.keyboard_w), size),
+                    f.tone,
+                );
             }
         }
         DeviceKind::Earbuds => {
@@ -221,7 +287,8 @@ fn svg(gauge: &Gauge, grid: &Grid, p: &Palette) -> String {
 pub fn rgba(gauge: &Gauge, size: u32, light_taskbar: bool) -> Vec<u8> {
     let grid = if size <= 20 { &G16 } else { &G24 };
     let palette = if light_taskbar { &LIGHT } else { &DARK };
-    crate::icon::svg_rgba(&svg(gauge, grid, palette), size, None).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
+    crate::icon::svg_rgba(&svg(gauge, grid, palette), size, None)
+        .unwrap_or_else(|| vec![0; (size * size * 4) as usize])
 }
 
 #[cfg(test)]
@@ -233,18 +300,34 @@ mod tests {
     }
 
     fn single(kind: DeviceKind, percent: u8, tone: Tone) -> Gauge {
-        Gauge { kind, number: Some((percent, tone)), fills: [Some(Fill { percent, tone }), None] }
+        Gauge {
+            kind,
+            number: Some((percent, tone)),
+            fills: [Some(Fill { percent, tone }), None],
+        }
     }
 
     #[test]
     fn fill_heights_match_the_design() {
         // 16 px: 9 rows; 24 px: 14 rows; keyboard 14 and 22 columns.
-        let cases = [(85, 8, 12), (15, 1, 2), (60, 5, 8), (100, 9, 14), (51, 5, 7), (67, 6, 9), (40, 4, 6), (72, 6, 10)];
+        let cases = [
+            (85, 8, 12),
+            (15, 1, 2),
+            (60, 5, 8),
+            (100, 9, 14),
+            (51, 5, 7),
+            (67, 6, 9),
+            (40, 4, 6),
+            (72, 6, 10),
+        ];
         for (p, h16, h24) in cases {
             assert_eq!(filled(p, 9), h16, "{p}% at 16");
             assert_eq!(filled(p, 14), h24, "{p}% at 24");
         }
-        assert_eq!((filled(85, 14), filled(15, 22), filled(60, 22)), (12, 3, 13));
+        assert_eq!(
+            (filled(85, 14), filled(15, 22), filled(60, 22)),
+            (12, 3, 13)
+        );
         assert_eq!((filled(1, 9), filled(0, 9)), (1, 0), "any charge shows");
     }
 
@@ -253,7 +336,11 @@ mod tests {
         // "85" at 16 px starts at x 3, "15" at x 4, "100" at x 2.
         let first_x = |n: u8, grid: &Grid| {
             let cells = number_cells(n, grid);
-            cells.split('M').filter(|c| !c.is_empty()).map(|c| c.split(' ').next().unwrap().parse::<u32>().unwrap()).min()
+            cells
+                .split('M')
+                .filter(|c| !c.is_empty())
+                .map(|c| c.split(' ').next().unwrap().parse::<u32>().unwrap())
+                .min()
         };
         assert_eq!(first_x(85, &G16), Some(3));
         assert_eq!(first_x(15, &G16), Some(4));
@@ -272,8 +359,16 @@ mod tests {
     #[test]
     fn mouse_fills_from_the_bottom() {
         let image = rgba(&single(DeviceKind::Mouse, 60, Tone::Normal), 16, false);
-        assert_eq!(px(&image, 16, 5, 2), [0x4D, 0x4D, 0x4D, 255], "above the fill");
-        assert_eq!(px(&image, 16, 5, 6), [255, 255, 255, 255], "inside the fill");
+        assert_eq!(
+            px(&image, 16, 5, 2),
+            [0x4D, 0x4D, 0x4D, 255],
+            "above the fill"
+        );
+        assert_eq!(
+            px(&image, 16, 5, 6),
+            [255, 255, 255, 255],
+            "inside the fill"
+        );
         // Top row of the 6 is " ## " from x 3.
         assert_eq!(px(&image, 16, 4, 10), [255, 255, 255, 255]);
         assert_eq!(px(&image, 16, 3, 10)[3], 0);
@@ -284,17 +379,34 @@ mod tests {
         let buds = Gauge {
             kind: DeviceKind::Earbuds,
             number: Some((15, Tone::Low)),
-            fills: [Some(Fill { percent: 15, tone: Tone::Low }), Some(Fill { percent: 40, tone: Tone::Normal })],
+            fills: [
+                Some(Fill {
+                    percent: 15,
+                    tone: Tone::Low,
+                }),
+                Some(Fill {
+                    percent: 40,
+                    tone: Tone::Normal,
+                }),
+            ],
         };
         let image = rgba(&buds, 16, true);
         // Right stem (x 9..11) is filled from row 5; the left one only on
         // row 8, so its row 6 is still track. The number is low red: the 1
         // of "15" starts at x 4 with " #".
         assert_eq!(px(&image, 16, 10, 6), [0x1A, 0x1A, 0x1A, 255]);
-        assert_eq!(px(&image, 16, 6, 6), [0xC4, 0xC4, 0xC4, 255], "left bud above its fill");
+        assert_eq!(
+            px(&image, 16, 6, 6),
+            [0xC4, 0xC4, 0xC4, 255],
+            "left bud above its fill"
+        );
         assert_eq!(px(&image, 16, 5, 10), [0xE5, 0x48, 0x4D, 255]);
 
-        let unknown = Gauge { kind: DeviceKind::Keyboard, number: None, fills: [None, None] };
+        let unknown = Gauge {
+            kind: DeviceKind::Keyboard,
+            number: None,
+            fills: [None, None],
+        };
         let image = rgba(&unknown, 24, false);
         assert_eq!(px(&image, 24, 10, 19), [0x8A, 0x8A, 0x8A, 255], "dash");
         assert_eq!(px(&image, 24, 10, 16)[3], 0, "no number");

@@ -8,8 +8,6 @@ mod daemon;
 mod i18n;
 #[cfg(windows)]
 mod install;
-#[cfg(target_os = "linux")]
-mod uninstall_linux;
 mod launcher;
 mod media;
 mod picker;
@@ -18,6 +16,8 @@ mod settings_view;
 mod shortcut_input;
 mod theme;
 mod ui;
+#[cfg(target_os = "linux")]
+mod uninstall_linux;
 mod update;
 
 use std::process::ExitCode;
@@ -63,9 +63,11 @@ fn main() -> ExitCode {
             [] => uninstall(false),
             [ref flag] if flag == "--purge" => uninstall(true),
             _ => {
-                eprintln!("hata: `uninstall` yalnızca `--purge` alır
+                eprintln!(
+                    "hata: `uninstall` yalnızca `--purge` alır
 
-{USAGE}");
+{USAGE}"
+                );
                 ExitCode::from(2)
             }
         };
@@ -97,7 +99,9 @@ fn uninstall(purge: bool) -> ExitCode {
     #[cfg(not(any(windows, target_os = "linux")))]
     let result: Result<()> = {
         let _ = purge;
-        Err(anyhow::anyhow!("`uninstall` is not available on this system"))
+        Err(anyhow::anyhow!(
+            "`uninstall` is not available on this system"
+        ))
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -145,7 +149,11 @@ fn run(session: Session, command: Option<Command>, foreground: bool) -> Result<(
     let _ = foreground;
 
     let _log_guard = log_guard.unwrap_or_else(|| init_logging(&paths));
-    tracing::info!(?session, version = env!("CARGO_PKG_VERSION"), "starting daemon");
+    tracing::info!(
+        ?session,
+        version = env!("CARGO_PKG_VERSION"),
+        "starting daemon"
+    );
 
     daemon::run(paths, session, command)
 }
@@ -160,7 +168,9 @@ fn take_flag(args: &mut Vec<String>, flag: &str) -> bool {
 #[cfg(target_os = "linux")]
 fn started_from_terminal() -> bool {
     use std::io::IsTerminal as _;
-    std::io::stdin().is_terminal() || std::io::stdout().is_terminal() || std::io::stderr().is_terminal()
+    std::io::stdin().is_terminal()
+        || std::io::stdout().is_terminal()
+        || std::io::stderr().is_terminal()
 }
 
 /// Starts this program again as the daemon, in its own process group with
@@ -198,7 +208,10 @@ fn init_logging(paths: &Paths) -> Option<tracing_appender::non_blocking::WorkerG
     let (file_layer, guard) = match file {
         Some(appender) => {
             let (writer, guard) = tracing_appender::non_blocking(appender);
-            (Some(fmt::layer().with_ansi(false).with_writer(writer)), Some(guard))
+            (
+                Some(fmt::layer().with_ansi(false).with_writer(writer)),
+                Some(guard),
+            )
         }
         None => (None, None),
     };
@@ -222,18 +235,33 @@ mod tests {
 
     #[test]
     fn foreground_flag_is_taken_out_of_the_command() {
-        let mut args: Vec<String> = ["toggle", "--foreground", "launcher"].map(String::from).into();
+        let mut args: Vec<String> = ["toggle", "--foreground", "launcher"]
+            .map(String::from)
+            .into();
         assert!(take_flag(&mut args, "--foreground"));
         assert_eq!(args, ["toggle", "launcher"]);
-        assert_eq!(Command::from_args(&args).unwrap(), Some(Command::Toggle(yaltri_core::ToolId::Launcher)));
+        assert_eq!(
+            Command::from_args(&args).unwrap(),
+            Some(Command::Toggle(yaltri_core::ToolId::Launcher))
+        );
         assert!(!take_flag(&mut args, "--foreground"));
     }
 
     #[test]
     fn every_command_round_trips_through_its_command_line() {
-        for cmd in [Command::Toggle(yaltri_core::ToolId::Launcher), Command::Toggle(yaltri_core::ToolId::Picker), Command::Settings, Command::Quit, Command::Update] {
+        for cmd in [
+            Command::Toggle(yaltri_core::ToolId::Launcher),
+            Command::Toggle(yaltri_core::ToolId::Picker),
+            Command::Settings,
+            Command::Quit,
+            Command::Update,
+        ] {
             let line = cmd.to_string();
-            assert_eq!(Command::from_args(line.split(' ')).unwrap(), Some(cmd), "{line}");
+            assert_eq!(
+                Command::from_args(line.split(' ')).unwrap(),
+                Some(cmd),
+                "{line}"
+            );
         }
     }
 }

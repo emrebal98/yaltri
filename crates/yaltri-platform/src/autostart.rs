@@ -47,12 +47,13 @@ mod imp {
     use anyhow::{Result, bail};
     use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
     use windows_sys::Win32::System::Registry::{
-        HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
-        RegSetKeyValueW,
+        HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW,
+        RegGetValueW, RegSetKeyValueW,
     };
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    const APPROVED: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     const NAME: &str = "Yaltri";
 
     fn wide(s: &str) -> Vec<u16> {
@@ -122,7 +123,8 @@ mod imp {
             unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, approved.as_ptr(), name.as_ptr()) };
         } else {
             // SAFETY: NUL-terminated strings.
-            let status = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, run.as_ptr(), name.as_ptr()) };
+            let status =
+                unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, run.as_ptr(), name.as_ptr()) };
             if status != 0 && status != ERROR_FILE_NOT_FOUND {
                 bail!("{}", std::io::Error::from_raw_os_error(status as i32));
             }
@@ -152,7 +154,8 @@ mod imp {
         // Desktop settings can switch an entry off without deleting it.
         !text.lines().any(|l| {
             let l = l.trim().replace(' ', "");
-            l.eq_ignore_ascii_case("Hidden=true") || l.eq_ignore_ascii_case("X-GNOME-Autostart-enabled=false")
+            l.eq_ignore_ascii_case("Hidden=true")
+                || l.eq_ignore_ascii_case("X-GNOME-Autostart-enabled=false")
         })
     }
 
@@ -182,7 +185,9 @@ mod imp {
     /// its icon theme from login, so a theme icon added later shows up as a
     /// generic one in the dock until the next login; a path always loads.
     fn icon_value() -> String {
-        icon_file().filter(|p| p.exists()).map_or_else(|| "yaltri".to_owned(), |p| p.display().to_string())
+        icon_file()
+            .filter(|p| p.exists())
+            .map_or_else(|| "yaltri".to_owned(), |p| p.display().to_string())
     }
 
     const LEGACY_APP_ENTRY: &str = "applications/yaltri.desktop";
@@ -190,14 +195,18 @@ mod imp {
     /// Named after the app id, so Wayland docks and the desktop portals find
     /// it from our windows' app id.
     fn app_entry_file(data: &Path) -> PathBuf {
-        data.join("applications").join(format!("{}.desktop", crate::APP_ID))
+        data.join("applications")
+            .join(format!("{}.desktop", crate::APP_ID))
     }
 
     pub fn install_app_entry(exe: &Path, icon_svg: &str) -> Result<bool> {
         let data = data_home().context("no home directory")?;
         let fresh = lacks_app_entry(&data);
         // Also in the theme under its name, for programs that look it up there.
-        write_if_changed(&icon_file().context("no home directory")?, icon_svg.as_bytes())?;
+        write_if_changed(
+            &icon_file().context("no home directory")?,
+            icon_svg.as_bytes(),
+        )?;
         let entry = app_entry(exe, &icon_value());
         write_if_changed(&app_entry_file(&data), entry.as_bytes())?;
         // Named after the plain program name before the app id existed.
@@ -215,7 +224,11 @@ mod imp {
 
     pub fn remove_app_entry() -> Result<()> {
         let data = data_home().context("no home directory")?;
-        for path in [app_entry_file(&data), data.join(LEGACY_APP_ENTRY), icon_file().context("no home directory")?] {
+        for path in [
+            app_entry_file(&data),
+            data.join(LEGACY_APP_ENTRY),
+            icon_file().context("no home directory")?,
+        ] {
             match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     return Err(e).with_context(|| format!("removing {}", path.display()));
@@ -256,9 +269,11 @@ mod imp {
         let path = entry_path().context("no home directory")?;
         if on {
             if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("creating {}", dir.display()))?;
             }
-            std::fs::write(&path, desktop_entry(exe, &icon_value())).with_context(|| format!("writing {}", path.display()))?;
+            std::fs::write(&path, desktop_entry(exe, &icon_value()))
+                .with_context(|| format!("writing {}", path.display()))?;
         } else {
             match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -283,7 +298,8 @@ mod imp {
 
         #[test]
         fn an_app_entry_under_either_name_means_installed() {
-            let data = std::env::temp_dir().join(format!("yaltri-autostart-{}", std::process::id()));
+            let data =
+                std::env::temp_dir().join(format!("yaltri-autostart-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&data);
             std::fs::create_dir_all(data.join("applications")).unwrap();
             assert!(lacks_app_entry(&data));
@@ -297,7 +313,10 @@ mod imp {
 
         #[test]
         fn app_entry_names_the_icon_and_window_class() {
-            let entry = app_entry(Path::new("/usr/bin/yaltri"), "/home/a/.local/share/icons/yaltri.svg");
+            let entry = app_entry(
+                Path::new("/usr/bin/yaltri"),
+                "/home/a/.local/share/icons/yaltri.svg",
+            );
             assert!(entry.starts_with("[Desktop Entry]\n"));
             assert!(entry.contains("Icon=/home/a/.local/share/icons/yaltri.svg\n"));
             assert!(entry.contains("StartupWMClass=io.github.emrebal98.yaltri\n"));

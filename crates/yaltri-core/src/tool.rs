@@ -16,7 +16,12 @@ pub enum ToolId {
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 4] = [ToolId::Launcher, ToolId::Picker, ToolId::Battery, ToolId::Media];
+    pub const ALL: [ToolId; 4] = [
+        ToolId::Launcher,
+        ToolId::Picker,
+        ToolId::Battery,
+        ToolId::Media,
+    ];
 
     /// Stable machine name, used in config keys and on the command line.
     pub fn as_str(self) -> &'static str {

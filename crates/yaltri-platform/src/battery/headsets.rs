@@ -22,7 +22,10 @@ fn map(x: u8, a: u8, b: u8) -> u8 {
 }
 
 fn single(percent: u8, charging: bool) -> Option<Level> {
-    Some(Level::Single { percent: percent.min(100), charging })
+    Some(Level::Single {
+        percent: percent.min(100),
+        charging,
+    })
 }
 
 pub(super) const DRIVERS: &[Driver] = &[
@@ -34,7 +37,14 @@ pub(super) const DRIVERS: &[Driver] = &[
         usage: Some(0x0202),
         interface: Some(3),
         kind: HEADSET,
-        read: |dev, _| Ok(parse_arctis_1(&ask_within(dev, &[0x06, 0x12], WAIT, |r| r.len() >= 4)?)),
+        read: |dev, _| {
+            Ok(parse_arctis_1(&ask_within(
+                dev,
+                &[0x06, 0x12],
+                WAIT,
+                |r| r.len() >= 4,
+            )?))
+        },
     },
     // SteelSeries Arctis 7, 7 (2019), Pro (2019), Pro GameDAC.
     Driver {
@@ -44,7 +54,14 @@ pub(super) const DRIVERS: &[Driver] = &[
         usage: Some(0x0202),
         interface: Some(5),
         kind: HEADSET,
-        read: |dev, _| Ok(parse_arctis_7(&ask_within(dev, &[0x06, 0x18], WAIT, |r| r.len() >= 3)?)),
+        read: |dev, _| {
+            Ok(parse_arctis_7(&ask_within(
+                dev,
+                &[0x06, 0x18],
+                WAIT,
+                |r| r.len() >= 3,
+            )?))
+        },
     },
     // SteelSeries Arctis 9.
     Driver {
@@ -54,7 +71,14 @@ pub(super) const DRIVERS: &[Driver] = &[
         usage: None,
         interface: None,
         kind: HEADSET,
-        read: |dev, _| Ok(parse_arctis_9(&ask_within(dev, &[0x00, 0x20], WAIT, |r| r.len() >= 5)?)),
+        read: |dev, _| {
+            Ok(parse_arctis_9(&ask_within(
+                dev,
+                &[0x00, 0x20],
+                WAIT,
+                |r| r.len() >= 5,
+            )?))
+        },
     },
     // SteelSeries Arctis Pro Wireless.
     Driver {
@@ -70,14 +94,20 @@ pub(super) const DRIVERS: &[Driver] = &[
     Driver {
         vendor: 0x1038,
         products: &[
-            0x220e, 0x2212, 0x2216, 0x2236, 0x2202, 0x2206, 0x220a, 0x223a, 0x227a, 0x22a4, 0x22a1, 0x227e, 0x2258,
-            0x229e, 0x22ad, 0x22a9, 0x22a5, 0x22a7, 0x2298, 0x2269, 0x226d, 0x2232, 0x2253,
+            0x220e, 0x2212, 0x2216, 0x2236, 0x2202, 0x2206, 0x220a, 0x223a, 0x227a, 0x22a4, 0x22a1,
+            0x227e, 0x2258, 0x229e, 0x22ad, 0x22a9, 0x22a5, 0x22a7, 0x2298, 0x2269, 0x226d, 0x2232,
+            0x2253,
         ],
         usage_page: Some(0xffc0),
         usage: Some(0x0001),
         interface: Some(3),
         kind: HEADSET,
-        read: |dev, product| Ok(parse_nova(product, &ask_within(dev, &[0x00, 0xb0], WAIT, |r| r.len() >= 5)?)),
+        read: |dev, product| {
+            Ok(parse_nova(
+                product,
+                &ask_within(dev, &[0x00, 0xb0], WAIT, |r| r.len() >= 5)?,
+            ))
+        },
     },
     // SteelSeries Arctis Nova Pro Wireless (base station).
     Driver {
@@ -90,21 +120,27 @@ pub(super) const DRIVERS: &[Driver] = &[
         read: |dev, _| {
             let mut q = [0u8; 31];
             q[..2].copy_from_slice(&[0x06, 0xb0]);
-            Ok(parse_nova_pro(&ask_within(dev, &q, WAIT, |r| r.len() >= 16)?))
+            Ok(parse_nova_pro(&ask_within(dev, &q, WAIT, |r| {
+                r.len() >= 16
+            })?))
         },
     },
     // Corsair Void family and other older Corsair wireless headsets.
     Driver {
         vendor: 0x1b1c,
         products: &[
-            0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a, 0x1b2a, 0x1b23, 0x1b29, 0x0a55, 0x0a51, 0x0a52, 0x0a38,
-            0x0a4f, 0x0a2b, 0x0a75, 0x0a56, 0x1b1c,
+            0x1b27, 0x0a14, 0x0a16, 0x0a17, 0x0a1d, 0x0a1a, 0x1b2a, 0x1b23, 0x1b29, 0x0a55, 0x0a51,
+            0x0a52, 0x0a38, 0x0a4f, 0x0a2b, 0x0a75, 0x0a56, 0x1b1c,
         ],
         usage_page: Some(0xffc5),
         usage: Some(0x0001),
         interface: Some(3),
         kind: HEADSET,
-        read: |dev, _| parse_corsair_void(&ask_within(dev, &[0xc9, 0x64], WAIT, |r| r.len() >= 5 && r[0] == 100)?),
+        read: |dev, _| {
+            parse_corsair_void(&ask_within(dev, &[0xc9, 0x64], WAIT, |r| {
+                r.len() >= 5 && r[0] == 100
+            })?)
+        },
     },
     // HyperX Cloud II Wireless (HP).
     Driver {
@@ -127,7 +163,9 @@ pub(super) const DRIVERS: &[Driver] = &[
         read: |dev, _| {
             let mut q = [0u8; 20];
             q[..3].copy_from_slice(&[0x21, 0xff, 0x05]);
-            Ok(parse_cloud_flight(&ask_within(dev, &q, WAIT, |r| r.len() == 15 || r.len() == 20)?))
+            Ok(parse_cloud_flight(&ask_within(dev, &q, WAIT, |r| {
+                r.len() == 15 || r.len() == 20
+            })?))
         },
     },
     // HyperX Cloud Alpha Wireless.
@@ -224,7 +262,9 @@ pub(super) const DRIVERS: &[Driver] = &[
         interface: Some(0),
         kind: HEADSET,
         read: |dev, _| {
-            let accept = |r: &[u8]| r.len() >= 4 && r[0] == 0x55 && (r[1] == 0x65 || r[1] == 0x0a || r[3] == 0x1a);
+            let accept = |r: &[u8]| {
+                r.len() >= 4 && r[0] == 0x55 && (r[1] == 0x65 || r[1] == 0x0a || r[3] == 0x1a)
+            };
             Ok(parse_fifine(&ask_within(dev, &report_55(), WAIT, accept)?))
         },
     },
@@ -298,7 +338,9 @@ const NOVA_DISCRETE: &[u16] = &[0x2202, 0x2206, 0x220a, 0x223a, 0x227a, 0x22a4];
 pub(crate) fn parse_nova(product: u16, r: &[u8]) -> Option<Level> {
     match product {
         // Arctis 7+.
-        0x220e | 0x2212 | 0x2216 | 0x2236 => (r[1] != 0x01).then(|| single(map(r[2], 0, 4), r[3] == 0x01))?,
+        0x220e | 0x2212 | 0x2216 | 0x2236 => {
+            (r[1] != 0x01).then(|| single(map(r[2], 0, 4), r[3] == 0x01))?
+        }
         // Nova 3P / 3X, Nova 5 / 5X.
         0x2269 | 0x226d | 0x2232 | 0x2253 => (r[1] != 0x02).then(|| single(r[3], r[4] == 0x01))?,
         // Nova 7 / 7P.
@@ -306,7 +348,11 @@ pub(crate) fn parse_nova(product: u16, r: &[u8]) -> Option<Level> {
             if r[3] == 0x00 {
                 return None;
             }
-            let percent = if NOVA_DISCRETE.contains(&product) { map(r[2], 0, 4) } else { r[2] };
+            let percent = if NOVA_DISCRETE.contains(&product) {
+                map(r[2], 0, 4)
+            } else {
+                r[2]
+            };
             single(percent, matches!(r[3], 0x01 | 0x02))
         }
     }
@@ -336,7 +382,9 @@ fn read_cloud_2(dev: &HidDevice, _: u16) -> Result<Option<Level>> {
     let cmd = |c: u8| -> Result<Vec<u8>> {
         let mut q = [0u8; 52];
         q[..4].copy_from_slice(&[0x06, 0xff, 0xbb, c]);
-        ask_within(dev, &q, WAIT, |r| r.len() >= 8 && r[..4] == [0x06, 0xff, 0xbb, c])
+        ask_within(dev, &q, WAIT, |r| {
+            r.len() >= 8 && r[..4] == [0x06, 0xff, 0xbb, c]
+        })
     };
     let level = cmd(0x02)?[7];
     let charging = cmd(0x03).is_ok_and(|r| r[4] == 1);
@@ -351,7 +399,8 @@ pub(crate) fn parse_cloud_flight(r: &[u8]) -> Option<Level> {
     } else if mv > 3975. {
         100.
     } else {
-        2.547505e-8 * mv.powi(4) - 3.900299e-4 * mv.powi(3) + 2.238321 * mv.powi(2) - 5706.256 * mv + 5452299.0
+        2.547505e-8 * mv.powi(4) - 3.900299e-4 * mv.powi(3) + 2.238321 * mv.powi(2) - 5706.256 * mv
+            + 5452299.0
     };
     single(percent.round().clamp(0., 100.) as u8, mv > 4107.)
 }
@@ -370,11 +419,40 @@ fn read_cloud_alpha(dev: &HidDevice, _: u16) -> Result<Option<Level>> {
 }
 
 /// Logitech headset voltage curves, `(millivolts, percent)` from full.
-const G533: [(u16, u8); 6] = [(4200, 100), (3850, 50), (3790, 30), (3750, 20), (3680, 5), (3330, 0)];
-const G535: [(u16, u8); 6] = [(4175, 100), (3817, 50), (3766, 30), (3730, 20), (3664, 5), (3310, 0)];
-const G633: [(u16, u8); 8] =
-    [(4100, 100), (3950, 80), (3850, 60), (3750, 40), (3650, 20), (3500, 10), (3300, 5), (3150, 0)];
-const G_PRO: [(u16, u8); 6] = [(4150, 100), (3830, 50), (3780, 30), (3740, 20), (3670, 5), (3320, 0)];
+const G533: [(u16, u8); 6] = [
+    (4200, 100),
+    (3850, 50),
+    (3790, 30),
+    (3750, 20),
+    (3680, 5),
+    (3330, 0),
+];
+const G535: [(u16, u8); 6] = [
+    (4175, 100),
+    (3817, 50),
+    (3766, 30),
+    (3730, 20),
+    (3664, 5),
+    (3310, 0),
+];
+const G633: [(u16, u8); 8] = [
+    (4100, 100),
+    (3950, 80),
+    (3850, 60),
+    (3750, 40),
+    (3650, 20),
+    (3500, 10),
+    (3300, 5),
+    (3150, 0),
+];
+const G_PRO: [(u16, u8); 6] = [
+    (4150, 100),
+    (3830, 50),
+    (3780, 30),
+    (3740, 20),
+    (3670, 5),
+    (3320, 0),
+];
 
 /// HeadsetControl's `spline_battery_level`: linear between points,
 /// truncating.
@@ -406,11 +484,20 @@ pub(crate) fn parse_logitech_voltage(r: &[u8], curve: &[(u16, u8)]) -> Option<Le
     single(voltage_percent(mv, curve), r[6] == 0x03)
 }
 
-fn read_logitech_voltage(dev: &HidDevice, feature: [u8; 2], curve: &[(u16, u8)]) -> Result<Option<Level>> {
+fn read_logitech_voltage(
+    dev: &HidDevice,
+    feature: [u8; 2],
+    curve: &[(u16, u8)],
+) -> Result<Option<Level>> {
     let mut q = [0u8; 20];
     q[..4].copy_from_slice(&[0x11, 0xff, feature[0], feature[1]]);
-    let accept = |r: &[u8]| r.len() >= 7 && r[0] == 0x11 && r[1] == 0xff && (r[2] == feature[0] || r[2] == 0xff);
-    Ok(parse_logitech_voltage(&ask_within(dev, &q, WAIT, accept)?, curve))
+    let accept = |r: &[u8]| {
+        r.len() >= 7 && r[0] == 0x11 && r[1] == 0xff && (r[2] == feature[0] || r[2] == 0xff)
+    };
+    Ok(parse_logitech_voltage(
+        &ask_within(dev, &q, WAIT, accept)?,
+        curve,
+    ))
 }
 
 /// Jabra GN protocol: GET battery (`12 02`) to `address`, sequence 1.
@@ -456,7 +543,10 @@ pub(crate) fn parse_fifine(r: &[u8]) -> Option<Level> {
 
 fn read_mchose(dev: &HidDevice, _: u16) -> Result<Option<Level>> {
     let accept = |r: &[u8]| r.len() >= 4 && r[0] == 0x55 && r[1] == 0x65 && r[3] == 0x02;
-    Ok(single(ask_within(dev, &report_55(), WAIT, accept)?[2], false))
+    Ok(single(
+        ask_within(dev, &report_55(), WAIT, accept)?[2],
+        false,
+    ))
 }
 
 /// Lenovo: feature report `24 01`, answer `27 01 <off> … [7] percent`.
@@ -495,16 +585,35 @@ mod tests {
     fn reads_steelseries() {
         assert_eq!(pct(parse_arctis_1(&[0, 0, 0x02, 64])), Some((64, false)));
         assert_eq!(pct(parse_arctis_1(&[0, 0, 0x01, 64])), None, "off");
-        assert_eq!(pct(parse_arctis_9(&[0, 0, 0, 0x9a, 0x01])), Some((100, true)));
+        assert_eq!(
+            pct(parse_arctis_9(&[0, 0, 0, 0x9a, 0x01])),
+            Some((100, true))
+        );
         assert_eq!(pct(parse_arctis_9(&[0, 0, 0, 0x9a, 0xff])), None);
         // Arctis 7+: 3 of 4, charging.
-        assert_eq!(pct(parse_nova(0x220e, &[0xb0, 0x03, 3, 0x01, 0])), Some((75, true)));
+        assert_eq!(
+            pct(parse_nova(0x220e, &[0xb0, 0x03, 3, 0x01, 0])),
+            Some((75, true))
+        );
         // Nova 7 discrete vs percent models.
-        assert_eq!(pct(parse_nova(0x2202, &[0xb0, 0, 2, 0x02, 0])), Some((50, true)));
-        assert_eq!(pct(parse_nova(0x2258, &[0xb0, 0, 64, 0x03, 0])), Some((64, false)));
-        assert_eq!(pct(parse_nova(0x2258, &[0xb0, 0, 64, 0x00, 0])), None, "off");
+        assert_eq!(
+            pct(parse_nova(0x2202, &[0xb0, 0, 2, 0x02, 0])),
+            Some((50, true))
+        );
+        assert_eq!(
+            pct(parse_nova(0x2258, &[0xb0, 0, 64, 0x03, 0])),
+            Some((64, false))
+        );
+        assert_eq!(
+            pct(parse_nova(0x2258, &[0xb0, 0, 64, 0x00, 0])),
+            None,
+            "off"
+        );
         // Nova 5: off when [1] is 2.
-        assert_eq!(pct(parse_nova(0x2232, &[0xb0, 0x03, 0, 81, 0x01])), Some((81, true)));
+        assert_eq!(
+            pct(parse_nova(0x2232, &[0xb0, 0x03, 0, 81, 0x01])),
+            Some((81, true))
+        );
         assert_eq!(pct(parse_nova(0x2232, &[0xb0, 0x02, 0, 81, 0x01])), None);
         let mut pro = [0u8; 16];
         pro[6] = 6;
@@ -514,9 +623,19 @@ mod tests {
 
     #[test]
     fn reads_corsair_and_hyperx() {
-        assert_eq!(pct(parse_corsair_void(&[100, 0, 0x80 | 42, 177, 1]).unwrap()), Some((42, false)), "mic bit");
-        assert_eq!(pct(parse_corsair_void(&[100, 0, 42, 177, 5]).unwrap()), Some((42, true)));
-        assert_eq!(pct(parse_corsair_void(&[100, 0, 42, 177, 0]).unwrap()), None);
+        assert_eq!(
+            pct(parse_corsair_void(&[100, 0, 0x80 | 42, 177, 1]).unwrap()),
+            Some((42, false)),
+            "mic bit"
+        );
+        assert_eq!(
+            pct(parse_corsair_void(&[100, 0, 42, 177, 5]).unwrap()),
+            Some((42, true))
+        );
+        assert_eq!(
+            pct(parse_corsair_void(&[100, 0, 42, 177, 0]).unwrap()),
+            None
+        );
         assert!(parse_corsair_void(&[100, 0, 42, 177, 9]).is_err());
         // 3.80 V → about 50%, 4.2 V charging.
         let flight = |mv: u16| {
@@ -537,14 +656,34 @@ mod tests {
         assert_eq!(voltage_percent(3200, &G633), 1, "truncates");
         let answer = [0x11, 0xff, 0x08, 0x0a, 0x0f, 0x3c, 0x03];
         // 3.90 V, halfway between (3950, 80) and (3850, 60).
-        assert_eq!(pct(parse_logitech_voltage(&answer, &G633)), Some((70, true)));
-        assert_eq!(pct(parse_logitech_voltage(&[0x11, 0xff, 0xff, 0x08, 0, 0, 0], &G633)), None, "off");
-        assert_eq!(pct(parse_logitech_voltage(&[0x11, 0xff, 0x08, 0x0a, 0x0c, 0x00, 1], &G633)), None, "too low");
+        assert_eq!(
+            pct(parse_logitech_voltage(&answer, &G633)),
+            Some((70, true))
+        );
+        assert_eq!(
+            pct(parse_logitech_voltage(
+                &[0x11, 0xff, 0xff, 0x08, 0, 0, 0],
+                &G633
+            )),
+            None,
+            "off"
+        );
+        assert_eq!(
+            pct(parse_logitech_voltage(
+                &[0x11, 0xff, 0x08, 0x0a, 0x0c, 0x00, 1],
+                &G633
+            )),
+            None,
+            "too low"
+        );
     }
 
     #[test]
     fn reads_jabra_and_report_55() {
-        assert_eq!(&jabra_request(0x04)[..7], &[0x05, 0x04, 0x00, 0x01, 0x46, 0x12, 0x02]);
+        assert_eq!(
+            &jabra_request(0x04)[..7],
+            &[0x05, 0x04, 0x00, 0x01, 0x46, 0x12, 0x02]
+        );
         // Response, length 8 (6 + 2 payload bytes), charging at 77%.
         let ok = [0x05, 0x00, 0x04, 0x01, 0xc8, 0x12, 0x02, 0x01, 77];
         assert_eq!(pct(parse_jabra(&ok).unwrap()), Some((77, true)));

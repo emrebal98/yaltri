@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use x11rb::protocol::shape::{self, ConnectionExt as _};
-use x11rb::protocol::xproto::{ClipOrdering, ConnectionExt as _, InputFocus, MapState, Rectangle, Window};
+use x11rb::protocol::xproto::{
+    ClipOrdering, ConnectionExt as _, InputFocus, MapState, Rectangle, Window,
+};
 
 /// Gives keyboard focus to `window` once it is mapped. Runs on its own
 /// thread: the window may not be viewable yet when this is called.
@@ -28,9 +30,13 @@ pub fn focus_window(window: u32) {
 fn focus_when_mapped(window: Window) -> Result<()> {
     let (conn, _) = x11rb::connect(None).context("connecting to X server")?;
     for _ in 0..100 {
-        let attrs = conn.get_window_attributes(window)?.reply().context("reading window state")?;
+        let attrs = conn
+            .get_window_attributes(window)?
+            .reply()
+            .context("reading window state")?;
         if attrs.map_state == MapState::VIEWABLE {
-            conn.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)?.check()?;
+            conn.set_input_focus(InputFocus::PARENT, window, x11rb::CURRENT_TIME)?
+                .check()?;
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -65,10 +71,25 @@ pub(crate) fn rounded_rect(width: u16, height: u16, radius: u16) -> Vec<Rectangl
         let dy = r as f32 - row as f32 - 0.5;
         let inset = (r as f32 - (r as f32 * r as f32 - dy * dy).sqrt()).round() as u16;
         let width = width - 2 * inset;
-        rects.push(Rectangle { x: inset as i16, y: row as i16, width, height: 1 });
-        rects.push(Rectangle { x: inset as i16, y: (height - 1 - row) as i16, width, height: 1 });
+        rects.push(Rectangle {
+            x: inset as i16,
+            y: row as i16,
+            width,
+            height: 1,
+        });
+        rects.push(Rectangle {
+            x: inset as i16,
+            y: (height - 1 - row) as i16,
+            width,
+            height: 1,
+        });
     }
-    rects.push(Rectangle { x: 0, y: r as i16, width, height: height - 2 * r });
+    rects.push(Rectangle {
+        x: 0,
+        y: r as i16,
+        width,
+        height: height - 2 * r,
+    });
     rects
 }
 
@@ -77,7 +98,9 @@ mod tests {
     use super::*;
 
     fn covers(rects: &[Rectangle], x: i16, y: i16) -> bool {
-        rects.iter().any(|r| x >= r.x && x < r.x + r.width as i16 && y >= r.y && y < r.y + r.height as i16)
+        rects
+            .iter()
+            .any(|r| x >= r.x && x < r.x + r.width as i16 && y >= r.y && y < r.y + r.height as i16)
     }
 
     #[test]
@@ -96,8 +119,16 @@ mod tests {
         let rects = rounded_rect(80, 40, 8);
         for y in 0..40 {
             for x in 0..80 {
-                assert_eq!(covers(&rects, x, y), covers(&rects, 79 - x, y), "x-mirror at ({x},{y})");
-                assert_eq!(covers(&rects, x, y), covers(&rects, x, 39 - y), "y-mirror at ({x},{y})");
+                assert_eq!(
+                    covers(&rects, x, y),
+                    covers(&rects, 79 - x, y),
+                    "x-mirror at ({x},{y})"
+                );
+                assert_eq!(
+                    covers(&rects, x, y),
+                    covers(&rects, x, 39 - y),
+                    "y-mirror at ({x},{y})"
+                );
             }
         }
     }
@@ -137,14 +168,29 @@ pub fn pointer_area() -> Result<PointerArea> {
 
     let (conn, screen) = x11rb::connect(None).context("connecting to X server")?;
     let root = &conn.setup().roots[screen];
-    let (root_win, screen_width, screen_height) = (root.root, root.width_in_pixels, root.height_in_pixels);
-    let ptr = conn.query_pointer(root_win)?.reply().context("reading the pointer")?;
+    let (root_win, screen_width, screen_height) =
+        (root.root, root.width_in_pixels, root.height_in_pixels);
+    let ptr = conn
+        .query_pointer(root_win)?
+        .reply()
+        .context("reading the pointer")?;
     let pointer = (i32::from(ptr.root_x), i32::from(ptr.root_y));
 
-    let monitors = conn.randr_get_monitors(root_win, true)?.reply().context("listing monitors")?.monitors;
+    let monitors = conn
+        .randr_get_monitors(root_win, true)?
+        .reply()
+        .context("listing monitors")?
+        .monitors;
     let monitor = monitors
         .iter()
-        .map(|m| (i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)))
+        .map(|m| {
+            (
+                i32::from(m.x),
+                i32::from(m.y),
+                i32::from(m.width),
+                i32::from(m.height),
+            )
+        })
         .find(|&(x, y, w, h)| (x..x + w).contains(&pointer.0) && (y..y + h).contains(&pointer.1))
         .unwrap_or((0, 0, i32::from(screen_width), i32::from(screen_height)));
 
@@ -161,7 +207,11 @@ pub fn pointer_area() -> Result<PointerArea> {
         Some(w) => intersect(monitor, (w[0], w[1], w[2], w[3])).unwrap_or(monitor),
         None => monitor,
     };
-    Ok(PointerArea { pointer, area, screen_width })
+    Ok(PointerArea {
+        pointer,
+        area,
+        screen_width,
+    })
 }
 
 fn intersect(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
@@ -182,13 +232,25 @@ pub fn set_height(window: u32, height: u32, grow_up: bool) -> Result<()> {
     // Called every frame of an animation: one connection for all of them.
     static CONN: OnceLock<Option<RustConnection>> = OnceLock::new();
     let conn = CONN
-        .get_or_init(|| x11rb::connect(None).inspect_err(|e| tracing::warn!("connecting to X server: {e}")).ok().map(|(c, _)| c))
+        .get_or_init(|| {
+            x11rb::connect(None)
+                .inspect_err(|e| tracing::warn!("connecting to X server: {e}"))
+                .ok()
+                .map(|(c, _)| c)
+        })
         .as_ref()
         .context("no X server")?;
     // An override-redirect popup is a child of the root: these are screen
     // coordinates.
-    let geo = conn.get_geometry(window)?.reply().context("reading window geometry")?;
-    let y = if grow_up { i32::from(geo.y) + i32::from(geo.height) - height as i32 } else { i32::from(geo.y) };
+    let geo = conn
+        .get_geometry(window)?
+        .reply()
+        .context("reading window geometry")?;
+    let y = if grow_up {
+        i32::from(geo.y) + i32::from(geo.height) - height as i32
+    } else {
+        i32::from(geo.y)
+    };
     conn.configure_window(window, &ConfigureWindowAux::new().y(y).height(height))?;
     conn.flush()?;
     Ok(())

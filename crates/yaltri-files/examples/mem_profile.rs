@@ -38,7 +38,11 @@ fn mib(b: usize) -> usize {
 static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 fn stage(name: &str) {
-    let took = LAST.lock().unwrap().replace(std::time::Instant::now()).map(|t| t.elapsed());
+    let took = LAST
+        .lock()
+        .unwrap()
+        .replace(std::time::Instant::now())
+        .map(|t| t.elapsed());
     println!(
         "{name:<28} now {:>4} MiB   peak {:>4} MiB   {:>8.2?}",
         mib(CURRENT.load(Relaxed)),

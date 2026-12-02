@@ -18,7 +18,8 @@ pub fn gog() -> Vec<App> {
         .into_iter()
         .filter_map(|id| {
             let key = format!(r"{GOG_KEY}\{id}");
-            let get = |v: &str| registry::string(Hive::LocalMachine, &key, v).filter(|s| !s.is_empty());
+            let get =
+                |v: &str| registry::string(Hive::LocalMachine, &key, v).filter(|s| !s.is_empty());
             // DLCs point at their base game.
             if get("dependsOn").is_some() {
                 return None;
@@ -40,13 +41,21 @@ pub fn ubisoft() -> Vec<App> {
     registry::subkeys(Hive::LocalMachine, UBISOFT_KEY)
         .into_iter()
         .filter_map(|id| {
-            let dir = registry::string(Hive::LocalMachine, &format!(r"{UBISOFT_KEY}\{id}"), "InstallDir")?;
+            let dir = registry::string(
+                Hive::LocalMachine,
+                &format!(r"{UBISOFT_KEY}\{id}"),
+                "InstallDir",
+            )?;
             let dir = PathBuf::from(dir.trim_end_matches(['/', '\\']));
             if !dir.is_dir() {
                 return None;
             }
             let name = dir.file_name()?.to_string_lossy().into_owned();
-            Some(game(&name, Launcher::Ubisoft, ItemAction::OpenUrl(format!("uplay://launch/{id}/0"))))
+            Some(game(
+                &name,
+                Launcher::Ubisoft,
+                ItemAction::OpenUrl(format!("uplay://launch/{id}/0")),
+            ))
         })
         .collect()
 }
@@ -55,10 +64,14 @@ pub fn ubisoft() -> Vec<App> {
 /// That folder outlives uninstalls, so a game only counts if its install
 /// folder still exists under one of the usual library locations.
 pub fn ea() -> Vec<App> {
-    let Some(data) = std::env::var_os("ProgramData").map(|d| Path::new(&d).join(r"EA Desktop\InstallData")) else {
+    let Some(data) =
+        std::env::var_os("ProgramData").map(|d| Path::new(&d).join(r"EA Desktop\InstallData"))
+    else {
         return Vec::new();
     };
-    let Ok(titles) = std::fs::read_dir(&data) else { return Vec::new() };
+    let Ok(titles) = std::fs::read_dir(&data) else {
+        return Vec::new();
+    };
     let libraries = ea_libraries();
     titles
         .flatten()
@@ -69,7 +82,10 @@ pub fn ea() -> Vec<App> {
                 .flatten()
                 .map(|e| e.file_name().to_string_lossy().into_owned())
                 .find_map(|n| n.strip_prefix("base-").map(str::to_owned))?;
-            let installed = libraries.iter().map(|lib| lib.join(&title)).find(|p| p.is_dir())?;
+            let installed = libraries
+                .iter()
+                .map(|lib| lib.join(&title))
+                .find(|p| p.is_dir())?;
             let url = format!("origin2://game/launch?offerIds={offer}&autoDownload=0");
             let mut app = game(&title, Launcher::Ea, ItemAction::OpenUrl(url));
             app.icon_from = largest_exe(&installed).map(|p| p.display().to_string());
@@ -94,7 +110,11 @@ fn largest_exe(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+        .filter(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("exe"))
+        })
         .max_by_key(|e| e.metadata().map(|m| m.len()).unwrap_or(0))
         .map(|e| e.path())
 }

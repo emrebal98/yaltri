@@ -44,7 +44,11 @@ impl Rgb {
     }
 
     fn unit(self) -> (f32, f32, f32) {
-        (self.r as f32 / 255., self.g as f32 / 255., self.b as f32 / 255.)
+        (
+            self.r as f32 / 255.,
+            self.g as f32 / 255.,
+            self.b as f32 / 255.,
+        )
     }
 
     /// Hue in degrees 0..360, saturation and lightness 0..1.
@@ -85,7 +89,12 @@ impl Rgb {
         if k >= 1. {
             return (0., 0., 0., 1.);
         }
-        ((1. - r - k) / (1. - k), (1. - g - k) / (1. - k), (1. - b - k) / (1. - k), k)
+        (
+            (1. - r - k) / (1. - k),
+            (1. - g - k) / (1. - k),
+            (1. - b - k) / (1. - k),
+            k,
+        )
     }
 
     /// OKLCH (Björn Ottosson's OKLab in polar form): lightness 0..1,
@@ -93,7 +102,11 @@ impl Rgb {
     pub fn to_oklch(self) -> (f32, f32, f32) {
         let lin = |c: u8| {
             let c = c as f64 / 255.;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         let (r, g, b) = (lin(self.r), lin(self.g), lin(self.b));
         let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
@@ -104,7 +117,11 @@ impl Rgb {
         let bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
         let chroma = (a * a + bb * bb).sqrt();
         // Hue is meaningless for grays; report 0 like CSS "none".
-        let hue = if chroma < 2e-4 { 0. } else { bb.atan2(a).to_degrees().rem_euclid(360.) };
+        let hue = if chroma < 2e-4 {
+            0.
+        } else {
+            bb.atan2(a).to_degrees().rem_euclid(360.)
+        };
         (lightness as f32, chroma as f32, hue as f32)
     }
 
@@ -133,7 +150,11 @@ impl Rgb {
     pub fn luminance(self) -> f32 {
         let lin = |c: u8| {
             let c = c as f32 / 255.;
-            if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * lin(self.r) + 0.7152 * lin(self.g) + 0.0722 * lin(self.b)
     }
@@ -148,8 +169,12 @@ impl Rgb {
     pub fn shades(self, n: usize) -> (Vec<Rgb>, Vec<Rgb>) {
         let (h, s, l) = self.to_hsl();
         let step = 1. / (n as f32 + 1.5);
-        let lighter = (1..=n).map(|i| Rgb::from_hsl(h, s, l + (1. - l) * step * i as f32)).collect();
-        let darker = (1..=n).map(|i| Rgb::from_hsl(h, s, l - l * step * i as f32)).collect();
+        let lighter = (1..=n)
+            .map(|i| Rgb::from_hsl(h, s, l + (1. - l) * step * i as f32))
+            .collect();
+        let darker = (1..=n)
+            .map(|i| Rgb::from_hsl(h, s, l - l * step * i as f32))
+            .collect();
         (lighter, darker)
     }
 }
@@ -237,7 +262,12 @@ impl Format {
             }
             Format::Oklch => {
                 let (l, ch, h) = c.to_oklch();
-                format!("oklch({}% {} {})", trim(l * 100., 1), trim(ch, 3), trim(h, 2))
+                format!(
+                    "oklch({}% {} {})",
+                    trim(l * 100., 1),
+                    trim(ch, 3),
+                    trim(h, 2)
+                )
             }
             Format::Cmyk => {
                 let (cy, m, y, k) = c.to_cmyk();
@@ -260,7 +290,11 @@ impl Format {
 /// 100.0 -> "100", -0.0 -> "0".
 fn trim(v: f32, decimals: usize) -> String {
     let s = format!("{v:.decimals$}");
-    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s };
+    let s = if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        s
+    };
     if s == "-0" { "0".into() } else { s }
 }
 
@@ -301,7 +335,14 @@ impl ColorHistory {
             return Self::default();
         };
         match toml::from_str::<OnDisk>(&text) {
-            Ok(d) => Self { colors: d.colors.iter().filter_map(|h| Rgb::from_hex(h)).take(Self::MAX).collect() },
+            Ok(d) => Self {
+                colors: d
+                    .colors
+                    .iter()
+                    .filter_map(|h| Rgb::from_hex(h))
+                    .take(Self::MAX)
+                    .collect(),
+            },
             Err(e) => {
                 tracing::warn!(%e, "color history unreadable, starting fresh");
                 Self::default()
@@ -313,7 +354,9 @@ impl ColorHistory {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let disk = OnDisk { colors: self.colors.iter().map(|c| c.to_hex()).collect() };
+        let disk = OnDisk {
+            colors: self.colors.iter().map(|c| c.to_hex()).collect(),
+        };
         let tmp = path.with_extension("toml.tmp");
         fs::write(&tmp, toml::to_string(&disk).context("serializing colors")?)?;
         fs::rename(&tmp, path)?;
@@ -369,23 +412,41 @@ mod tests {
         assert_eq!(Format::Hwb.format(DODGER), "hwb(210, 12%, 0%)");
         assert_eq!(Format::Decimal.format(DODGER), "2003199");
         assert_eq!(Format::Float.format(DODGER), "(0.118, 0.565, 1.000)");
-        assert_eq!(Format::Cmyk.format(Rgb::new(0, 0, 0)), "cmyk(0%, 0%, 0%, 100%)");
+        assert_eq!(
+            Format::Cmyk.format(Rgb::new(0, 0, 0)),
+            "cmyk(0%, 0%, 0%, 100%)"
+        );
     }
 
     #[test]
     fn oklch_matches_reference_values() {
         // Reference values from the CSS Color 4 / oklch.com conversions.
-        assert_eq!(Format::Oklch.format(Rgb::new(255, 0, 0)), "oklch(62.8% 0.258 29.23)");
-        assert_eq!(Format::Oklch.format(Rgb::new(255, 255, 255)), "oklch(100% 0 0)");
+        assert_eq!(
+            Format::Oklch.format(Rgb::new(255, 0, 0)),
+            "oklch(62.8% 0.258 29.23)"
+        );
+        assert_eq!(
+            Format::Oklch.format(Rgb::new(255, 255, 255)),
+            "oklch(100% 0 0)"
+        );
         assert_eq!(Format::Oklch.format(Rgb::new(0, 0, 0)), "oklch(0% 0 0)");
-        assert_eq!(Format::Oklch.format(Rgb::new(0, 0, 255)), "oklch(45.2% 0.313 264.05)");
+        assert_eq!(
+            Format::Oklch.format(Rgb::new(0, 0, 255)),
+            "oklch(45.2% 0.313 264.05)"
+        );
         let (_, c, h) = Rgb::new(128, 128, 128).to_oklch();
         assert!(c < 1e-3 && h == 0., "gray has no hue");
     }
 
     #[test]
     fn hsl_round_trips_all_hues() {
-        for c in [DODGER, Rgb::new(255, 0, 0), Rgb::new(12, 200, 90), Rgb::new(128, 128, 128), Rgb::new(250, 240, 10)] {
+        for c in [
+            DODGER,
+            Rgb::new(255, 0, 0),
+            Rgb::new(12, 200, 90),
+            Rgb::new(128, 128, 128),
+            Rgb::new(250, 240, 10),
+        ] {
             let (h, s, l) = c.to_hsl();
             let back = Rgb::from_hsl(h, s, l);
             for (a, b) in [(c.r, back.r), (c.g, back.g), (c.b, back.b)] {
@@ -406,7 +467,8 @@ mod tests {
     fn shades_are_distinct_even_near_black_and_white() {
         for c in [Rgb::new(12, 12, 12), Rgb::new(245, 245, 245)] {
             let (light, dark) = c.shades(2);
-            let all: std::collections::HashSet<Rgb> = light.iter().chain(&dark).copied().chain([c]).collect();
+            let all: std::collections::HashSet<Rgb> =
+                light.iter().chain(&dark).copied().chain([c]).collect();
             assert_eq!(all.len(), 5, "{c:?}: {light:?} {dark:?}");
         }
     }

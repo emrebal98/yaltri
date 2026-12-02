@@ -34,7 +34,10 @@ pub struct Daemon {
     pub history: Arc<Mutex<History>>,
     pub launcher_window: Option<AnyWindowHandle>,
     /// The settings window and its view (the window's root is a wrapper).
-    pub settings_window: Option<(AnyWindowHandle, WeakEntity<crate::settings_view::SettingsView>)>,
+    pub settings_window: Option<(
+        AnyWindowHandle,
+        WeakEntity<crate::settings_view::SettingsView>,
+    )>,
     /// One overlay per display while picking a color.
     pub picker_windows: Vec<AnyWindowHandle>,
     pub colors: ColorHistory,
@@ -71,7 +74,10 @@ pub struct Daemon {
     /// Other Wayland desktops: shortcuts through the desktop portal
     /// (`portal_keys`), plus the bindings last sent. `None` elsewhere.
     #[cfg(target_os = "linux")]
-    portal: Option<(yaltri_platform::portal_keys::PortalKeys, Option<Vec<yaltri_platform::portal_keys::PortalBinding>>)>,
+    portal: Option<(
+        yaltri_platform::portal_keys::PortalKeys,
+        Option<Vec<yaltri_platform::portal_keys::PortalBinding>>,
+    )>,
     files: Option<(Scope, FileIndexer)>,
     apps: Option<Arc<AppsProvider>>,
 }
@@ -114,14 +120,20 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             crate::i18n::set_language(&loaded.settings.general.language);
-            crate::theme::set_choice(crate::theme::ThemeChoice::from_key(&loaded.settings.general.theme));
+            crate::theme::set_choice(crate::theme::ThemeChoice::from_key(
+                &loaded.settings.general.theme,
+            ));
             sync_theme(cx);
 
             let history = History::load(&paths.history_file());
             let colors = ColorHistory::load(&paths.colors_file());
             #[cfg(target_os = "linux")]
-            let gnome = yaltri_platform::gnome_keys::available()
-                .then(|| (yaltri_platform::gnome_keys::GnomeKeys::load(paths.gnome_shortcuts_file()), None));
+            let gnome = yaltri_platform::gnome_keys::available().then(|| {
+                (
+                    yaltri_platform::gnome_keys::GnomeKeys::load(paths.gnome_shortcuts_file()),
+                    None,
+                )
+            });
             let mut daemon = Daemon {
                 paths,
                 session,
@@ -169,7 +181,9 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
             cx.spawn(async move |cx| {
                 loop {
                     cx.background_executor().timer(HOTKEY_RETRY).await;
-                    cx.update(|cx| cx.update_global::<Daemon, _>(|d, cx| d.retry_failed_hotkeys(cx)));
+                    cx.update(|cx| {
+                        cx.update_global::<Daemon, _>(|d, cx| d.retry_failed_hotkeys(cx))
+                    });
                 }
             })
             .detach();
@@ -190,7 +204,9 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
             })
             .detach();
 
-            cx.background_executor().spawn(async { update::remove_old_downloads() }).detach();
+            cx.background_executor()
+                .spawn(async { update::remove_old_downloads() })
+                .detach();
             cx.spawn(async move |cx| {
                 cx.background_executor().timer(UPDATE_FIRST_CHECK).await;
                 loop {
@@ -219,10 +235,15 @@ impl Daemon {
     fn start_platform_services(&mut self, cx: &mut App) {
         // Lets the dock, app grid and System Monitor find our icon.
         #[cfg(target_os = "linux")]
-        match yaltri_platform::autostart::install_app_entry(include_str!("../../../assets/brand/app-icon.svg")) {
+        match yaltri_platform::autostart::install_app_entry(include_str!(
+            "../../../assets/brand/app-icon.svg"
+        )) {
             // Installed again after `yaltri uninstall` kept the settings: that
             // removed the startup entry too, so first-run setup will not run.
-            Ok(true) if self.settings.general.start_with_system && !yaltri_platform::autostart::is_enabled() => {
+            Ok(true)
+                if self.settings.general.start_with_system
+                    && !yaltri_platform::autostart::is_enabled() =>
+            {
                 if let Err(e) = yaltri_platform::autostart::set_enabled(true) {
                     tracing::warn!("enabling autostart failed: {e:#}");
                 }
@@ -240,7 +261,10 @@ impl Daemon {
             #[cfg(target_os = "linux")]
             {
                 tracing::info!("shortcuts go through the desktop's global shortcuts portal");
-                self.portal = Some((yaltri_platform::portal_keys::PortalKeys::start(self.tx.clone()), None));
+                self.portal = Some((
+                    yaltri_platform::portal_keys::PortalKeys::start(self.tx.clone()),
+                    None,
+                ));
             }
         } else if self.session.supports_global_hotkeys() {
             match Hotkeys::new(self.tx.clone()) {
@@ -248,7 +272,9 @@ impl Daemon {
                 Err(e) => tracing::error!("{e:#}"),
             }
         } else {
-            tracing::info!("no global hotkey support in this session; bind `yaltri toggle <tool>` in the desktop settings");
+            tracing::info!(
+                "no global hotkey support in this session; bind `yaltri toggle <tool>` in the desktop settings"
+            );
         }
         self.apply_hotkeys(cx);
     }
@@ -266,29 +292,47 @@ impl Daemon {
         };
         let mut items: Vec<Option<tray::MenuEntry>> = Vec::new();
         if let UpdateState::Ready { release, .. } = &self.update {
-            items.push(entry(&crate::i18n::tf("tray.update", &[("version", &release.version)]), Command::Update, "download", None));
+            items.push(entry(
+                &crate::i18n::tf("tray.update", &[("version", &release.version)]),
+                Command::Update,
+                "download",
+                None,
+            ));
             items.push(None);
         }
-        items.extend(ToolId::ALL
-            .into_iter()
-            .filter(|t| self.settings.is_enabled(*t) && is_implemented(*t))
-            .map(|tool| {
-                let icon = match tool {
-                    ToolId::Launcher => "search",
-                    ToolId::Picker => "pipette",
-                    // Has its own tray icons.
-                    ToolId::Battery => return None,
-                    // No window to toggle from the tray; runs through shortcuts.
-                    ToolId::Media => return None,
-                };
-                let spec = self.settings.hotkey(tool);
-                let shortcut = (!spec.is_empty()
-                    && (self.session.supports_global_hotkeys() || self.uses_gnome_shortcuts() || self.uses_portal_shortcuts()))
+        items.extend(
+            ToolId::ALL
+                .into_iter()
+                .filter(|t| self.settings.is_enabled(*t) && is_implemented(*t))
+                .map(|tool| {
+                    let icon = match tool {
+                        ToolId::Launcher => "search",
+                        ToolId::Picker => "pipette",
+                        // Has its own tray icons.
+                        ToolId::Battery => return None,
+                        // No window to toggle from the tray; runs through shortcuts.
+                        ToolId::Media => return None,
+                    };
+                    let spec = self.settings.hotkey(tool);
+                    let shortcut = (!spec.is_empty()
+                        && (self.session.supports_global_hotkeys()
+                            || self.uses_gnome_shortcuts()
+                            || self.uses_portal_shortcuts()))
                     .then(|| yaltri_platform::keys::display_parts(spec).join("+"));
-                entry(crate::settings_view::tool_name(tool), Command::Toggle(tool), icon, shortcut)
-            }),
+                    entry(
+                        crate::settings_view::tool_name(tool),
+                        Command::Toggle(tool),
+                        icon,
+                        shortcut,
+                    )
+                }),
         );
-        items.push(entry(t("tray.settings"), Command::Settings, "settings", None));
+        items.push(entry(
+            t("tray.settings"),
+            Command::Settings,
+            "settings",
+            None,
+        ));
         items.push(None);
         items.push(entry(t("tray.quit"), Command::Quit, "power", None));
         items
@@ -324,7 +368,11 @@ impl Daemon {
         use yaltri_platform::battery::DeviceKind;
         if self.battery_icons.is_empty() && !readings.is_empty() {
             for kind in DeviceKind::ALL {
-                match tray::BatteryIcon::spawn(self.tx.clone(), kind, crate::battery::placeholder(kind)) {
+                match tray::BatteryIcon::spawn(
+                    self.tx.clone(),
+                    kind,
+                    crate::battery::placeholder(kind),
+                ) {
                     Ok(icon) => self.battery_icons.push((kind, icon)),
                     Err(e) => tracing::warn!("adding battery icon failed: {e:#}"),
                 }
@@ -332,7 +380,9 @@ impl Daemon {
         }
         for (kind, icon) in &mut self.battery_icons {
             let result = match readings.iter().find(|r| r.kind == *kind) {
-                Some(r) => icon.set(crate::battery::badge(r)).and_then(|()| icon.set_visible(true)),
+                Some(r) => icon
+                    .set(crate::battery::badge(r))
+                    .and_then(|()| icon.set_visible(true)),
                 None => icon.set_visible(false),
             };
             if let Err(e) = result {
@@ -387,8 +437,10 @@ impl Daemon {
         let Some(hotkeys) = self.hotkeys.as_mut() else {
             return;
         };
-        let pairs: Vec<(ToolId, Command, String)> =
-            bindings.iter().map(|b| (b.tool, b.command, b.spec.clone())).collect();
+        let pairs: Vec<(ToolId, Command, String)> = bindings
+            .iter()
+            .map(|b| (b.tool, b.command, b.spec.clone()))
+            .collect();
         let errors = hotkeys.apply(&pairs);
         self.set_hotkey_errors(errors);
     }
@@ -398,7 +450,10 @@ impl Daemon {
     /// capture is on, the physical media keys — each with a stable, unique id.
     fn hotkey_bindings(&self) -> Vec<HotkeyBinding> {
         let mut out = Vec::new();
-        for tool in ToolId::ALL.into_iter().filter(|t| self.settings.is_enabled(*t) && is_implemented(*t)) {
+        for tool in ToolId::ALL
+            .into_iter()
+            .filter(|t| self.settings.is_enabled(*t) && is_implemented(*t))
+        {
             if tool == ToolId::Media {
                 let m = &self.settings.media;
                 let own = [
@@ -417,7 +472,11 @@ impl Daemon {
                     }
                 }
                 if m.capture_media_keys {
-                    for action in [MediaAction::PlayPause, MediaAction::Next, MediaAction::Previous] {
+                    for action in [
+                        MediaAction::PlayPause,
+                        MediaAction::Next,
+                        MediaAction::Previous,
+                    ] {
                         out.push(HotkeyBinding {
                             id: format!("media-capture-{}", action.as_str()),
                             tool,
@@ -444,14 +503,24 @@ impl Daemon {
     /// GNOME: frees `bindings` from GNOME's own shortcuts and sets them up as
     /// custom shortcuts running `yaltri <command>`. `None` off GNOME.
     #[cfg(target_os = "linux")]
-    fn apply_gnome_shortcuts(&mut self, bindings: &[HotkeyBinding], cx: &mut App) -> Option<Vec<HotkeyError>> {
+    fn apply_gnome_shortcuts(
+        &mut self,
+        bindings: &[HotkeyBinding],
+        cx: &mut App,
+    ) -> Option<Vec<HotkeyError>> {
         let (gnome, applied) = self.gnome.as_mut()?;
         let specs: Vec<String> = bindings.iter().map(|b| b.spec.clone()).collect();
         if applied.as_ref() == Some(&specs) {
             return Some(self.hotkey_errors.clone());
         }
-        let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "yaltri".into());
-        let exe = if exe.contains([' ', '\'', '"']) { format!("'{}'", exe.replace('\'', "'\\''")) } else { exe };
+        let exe = std::env::current_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "yaltri".into());
+        let exe = if exe.contains([' ', '\'', '"']) {
+            format!("'{}'", exe.replace('\'', "'\\''"))
+        } else {
+            exe
+        };
         let gnome_bindings: Vec<_> = bindings
             .iter()
             .map(|b| yaltri_platform::gnome_keys::Binding {
@@ -466,7 +535,9 @@ impl Daemon {
         let failed = gnome.apply_bind_only(&gnome_bindings);
         let generation = gnome.giveback_generation();
         cx.spawn(async move |cx| {
-            cx.background_executor().timer(yaltri_platform::gnome_keys::GIVE_BACK_DELAY).await;
+            cx.background_executor()
+                .timer(yaltri_platform::gnome_keys::GIVE_BACK_DELAY)
+                .await;
             cx.update(|cx| {
                 if let Some((gnome, _)) = cx.global_mut::<Daemon>().gnome.as_mut() {
                     gnome.give_back_deferred(generation);
@@ -477,7 +548,10 @@ impl Daemon {
         let errors: Vec<HotkeyError> = bindings
             .iter()
             .filter(|b| failed.contains(&b.id))
-            .map(|b| HotkeyError { tool: b.tool, kind: yaltri_platform::hotkeys::HotkeyErrorKind::InUse })
+            .map(|b| HotkeyError {
+                tool: b.tool,
+                kind: yaltri_platform::hotkeys::HotkeyErrorKind::InUse,
+            })
             .collect();
         // Failures are retried by `retry_failed_hotkeys`.
         *applied = errors.is_empty().then_some(specs);
@@ -575,7 +649,9 @@ impl Daemon {
         if let Some((_, indexer)) = self.files.take() {
             // If the thread cannot start, the closure (and the indexer) is
             // dropped right here instead: the old, blocking behaviour.
-            let _ = std::thread::Builder::new().name("yaltri-index-stop".into()).spawn(move || drop(indexer));
+            let _ = std::thread::Builder::new()
+                .name("yaltri-index-stop".into())
+                .spawn(move || drop(indexer));
         }
     }
 
@@ -593,7 +669,10 @@ impl Daemon {
             self.stop_file_indexer();
         }
         if files.apps_enabled && self.apps.is_none() {
-            self.apps = Some(Arc::new(AppsProvider::start(self.paths.data_dir.join("icons"), self.settings.games.clone())));
+            self.apps = Some(Arc::new(AppsProvider::start(
+                self.paths.data_dir.join("icons"),
+                self.settings.games.clone(),
+            )));
         }
 
         let mut providers: Vec<Box<dyn SearchProvider>> = vec![Box::new(CalcProvider::new())];
@@ -610,7 +689,10 @@ impl Daemon {
 
     /// Games found per launcher (empty while apps are off or still loading).
     pub fn game_counts(&self) -> std::collections::HashMap<yaltri_apps::games::Launcher, usize> {
-        self.apps.as_ref().map(|a| a.game_counts()).unwrap_or_default()
+        self.apps
+            .as_ref()
+            .map(|a| a.game_counts())
+            .unwrap_or_default()
     }
 
     pub fn index_status(&self) -> Option<yaltri_files::Status> {
@@ -647,8 +729,7 @@ impl Daemon {
         self.save_colors();
     }
 
-    fn save_colors(&self) {
-    }
+    fn save_colors(&self) {}
 
     /// Remembers that the user opened `key`, for ranking.
     pub fn record_use(&self, key: &str) {
@@ -675,7 +756,10 @@ fn first_run_setup(settings: &Settings, paths: &Paths) {
 
 /// Tools that have a UI. All of them, for now; new tools start here as false.
 pub fn is_implemented(tool: ToolId) -> bool {
-    matches!(tool, ToolId::Launcher | ToolId::Picker | ToolId::Battery | ToolId::Media)
+    matches!(
+        tool,
+        ToolId::Launcher | ToolId::Picker | ToolId::Battery | ToolId::Media
+    )
 }
 
 /// Light/dark from the OS. Re-read before every command (each one opens or
@@ -765,7 +849,10 @@ pub fn check_update(cx: &mut App) {
         let Some(release) = to_download else { return };
         tracing::info!(version = release.version, "downloading update");
         let job = release.clone();
-        let file = cx.background_executor().spawn(async move { update::download(&job) }).await;
+        let file = cx
+            .background_executor()
+            .spawn(async move { update::download(&job) })
+            .await;
         let next = match file {
             Ok(file) => {
                 tracing::info!(version = release.version, file = %file.display(), "update ready");
@@ -783,7 +870,8 @@ pub fn check_update(cx: &mut App) {
 
 fn set_update_state(state: UpdateState, cx: &mut App) {
     let daemon = cx.global_mut::<Daemon>();
-    let tray_changes = matches!(state, UpdateState::Ready { .. }) != matches!(daemon.update, UpdateState::Ready { .. });
+    let tray_changes = matches!(state, UpdateState::Ready { .. })
+        != matches!(daemon.update, UpdateState::Ready { .. });
     daemon.update = state;
     if tray_changes {
         let menu = daemon.tray_menu();

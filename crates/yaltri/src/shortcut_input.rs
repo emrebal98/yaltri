@@ -11,9 +11,9 @@ use std::time::Duration;
 use gpui_kit::BorrowAppContext;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    BoxShadow, Context, ElementId, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement, KeystrokeEvent,
-    Modifiers, ModifiersChangedEvent, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, Window, div, point, px,
+    BoxShadow, Context, ElementId, EventEmitter, FocusHandle, InteractiveElement as _, IntoElement,
+    KeystrokeEvent, Modifiers, ModifiersChangedEvent, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, point, px,
 };
 use yaltri_platform::keys::{self, RecordError, SUPER_NAME};
 
@@ -65,7 +65,12 @@ pub struct ShortcutInput {
 impl EventEmitter<ShortcutChanged> for ShortcutInput {}
 
 impl ShortcutInput {
-    pub fn new(id: impl Into<ElementId>, value: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        id: impl Into<ElementId>,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         let subscriptions = vec![
             // Clicking elsewhere, or switching to another window, ends recording.
@@ -146,13 +151,15 @@ impl ShortcutInput {
         // bindings (Tab, Enter, Escape...) cannot swallow the combination.
         let this_window = window.window_handle();
         let weak = cx.weak_entity();
-        self.intercept = Some(cx.intercept_keystrokes(move |event: &KeystrokeEvent, window, cx| {
-            if window.window_handle() != this_window {
-                return;
-            }
-            let _ = weak.update(cx, |this, cx| this.on_keystroke(event, window, cx));
-            cx.stop_propagation();
-        }));
+        self.intercept = Some(cx.intercept_keystrokes(
+            move |event: &KeystrokeEvent, window, cx| {
+                if window.window_handle() != this_window {
+                    return;
+                }
+                let _ = weak.update(cx, |this, cx| this.on_keystroke(event, window, cx));
+                cx.stop_propagation();
+            },
+        ));
         #[cfg(any(windows, target_os = "linux"))]
         self.start_grab(window, cx);
         self.timeout = Some(cx.spawn(async move |this, cx| {
@@ -176,7 +183,9 @@ impl ShortcutInput {
         #[cfg(target_os = "linux")]
         let grab = {
             // Wayland: no grab; the in-window interceptor does what it can.
-            let Some(xid) = ui::x11_window(window) else { return };
+            let Some(xid) = ui::x11_window(window) else {
+                return;
+            };
             KeyGrab::start(xid, sink)
         };
         let grab = match grab {
@@ -190,14 +199,26 @@ impl ShortcutInput {
         let task = cx.spawn_in(window, async move |this, cx| {
             while let Some(event) = rx.next().await {
                 let outcome = match event {
-                    Grabbed::Modifiers { ctrl, alt, shift, win } => {
-                        Outcome::Held(Modifiers { control: ctrl, alt, shift, platform: win, ..Default::default() })
-                    }
+                    Grabbed::Modifiers {
+                        ctrl,
+                        alt,
+                        shift,
+                        win,
+                    } => Outcome::Held(Modifiers {
+                        control: ctrl,
+                        alt,
+                        shift,
+                        platform: win,
+                        ..Default::default()
+                    }),
                     Grabbed::Combo(result) => Outcome::Combo(result),
                     Grabbed::Cancel => Outcome::Cancel,
                     Grabbed::Clear => Outcome::Clear,
                 };
-                if this.update_in(cx, |this, window, cx| this.apply(outcome, window, cx)).is_err() {
+                if this
+                    .update_in(cx, |this, window, cx| this.apply(outcome, window, cx))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -223,7 +244,12 @@ impl ShortcutInput {
         cx.notify();
     }
 
-    fn on_keystroke(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_keystroke(
+        &mut self,
+        event: &KeystrokeEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let ks = &event.keystroke;
         let m = ks.modifiers;
         let any_modifier = m.control || m.alt || m.shift || m.platform;
@@ -233,7 +259,9 @@ impl ShortcutInput {
         let outcome = match ks.key.as_str() {
             "escape" if !any_modifier => Outcome::Cancel,
             "backspace" | "delete" if !any_modifier => Outcome::Clear,
-            key => Outcome::Combo(keys::spec_from_press(m.control, m.alt, m.shift, m.platform, key)),
+            key => Outcome::Combo(keys::spec_from_press(
+                m.control, m.alt, m.shift, m.platform, key,
+            )),
         };
         self.apply(outcome, window, cx);
     }
@@ -266,7 +294,12 @@ impl ShortcutInput {
         }
     }
 
-    fn on_modifiers(&mut self, event: &ModifiersChangedEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_modifiers(
+        &mut self,
+        event: &ModifiersChangedEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.recording {
             self.held = event.modifiers;
             cx.notify();
@@ -286,11 +319,16 @@ impl Render for ShortcutInput {
         let p = theme::of(window);
         let caps: Vec<String> = if self.recording {
             let m = self.held;
-            [(m.platform, SUPER_NAME), (m.control, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift")]
-                .into_iter()
-                .filter(|(on, _)| *on)
-                .map(|(_, name)| name.to_owned())
-                .collect()
+            [
+                (m.platform, SUPER_NAME),
+                (m.control, "Ctrl"),
+                (m.alt, "Alt"),
+                (m.shift, "Shift"),
+            ]
+            .into_iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, name)| name.to_owned())
+            .collect()
         } else {
             keys::display_parts(&self.value)
         };
@@ -346,15 +384,28 @@ impl Render for ShortcutInput {
             .border_1()
             .border_color(p.border)
             .cursor_pointer()
-            .when(self.recording, |d| d.border_color(p.accent_strong).shadow(vec![ring]))
+            .when(self.recording, |d| {
+                d.border_color(p.accent_strong).shadow(vec![ring])
+            })
             .when(conflict, |d| d.border_color(p.danger).bg(p.danger_bg))
             .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))
             .when(self.recording && caps.is_empty(), |d| {
                 d.child(div().size(px(6.)).flex_none().rounded(px(3.)).bg(p.accent))
-                    .child(div().text_size(px(13.)).text_color(p.foreground).child(t("shortcut.press_keys")))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(p.foreground)
+                            .child(t("shortcut.press_keys")),
+                    )
             })
             .when(!self.recording && caps.is_empty(), |d| {
-                d.child(div().pl(px(4.)).text_size(px(13.)).text_color(p.muted).child(t("shortcut.unassigned")))
+                d.child(
+                    div()
+                        .pl(px(4.))
+                        .text_size(px(13.))
+                        .text_color(p.muted)
+                        .child(t("shortcut.unassigned")),
+                )
             })
             .children(ui::keycaps(caps, 24., p))
             .child(div().flex_1())

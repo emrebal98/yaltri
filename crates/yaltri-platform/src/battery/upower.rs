@@ -48,7 +48,10 @@ pub(crate) fn readings(devices: &[Device]) -> Vec<Reading> {
             Some(Reading {
                 kind: kind_of_type(d.kind)?,
                 name: d.model.clone(),
-                level: Level::Single { percent: d.percent.round().clamp(0., 100.) as u8, charging: is_charging(d.state) },
+                level: Level::Single {
+                    percent: d.percent.round().clamp(0., 100.) as u8,
+                    charging: is_charging(d.state),
+                },
             })
         })
         .collect()
@@ -66,21 +69,39 @@ pub(crate) fn read() -> Vec<Reading> {
 
 fn devices() -> zbus::Result<Vec<Device>> {
     let bus = Connection::system()?;
-    let upower =
-        zbus::blocking::Proxy::new(&bus, UPOWER, "/org/freedesktop/UPower", "org.freedesktop.UPower")?;
+    let upower = zbus::blocking::Proxy::new(
+        &bus,
+        UPOWER,
+        "/org/freedesktop/UPower",
+        "org.freedesktop.UPower",
+    )?;
     let paths: Vec<OwnedObjectPath> = upower.call("EnumerateDevices", &())?;
     let mut devices = Vec::new();
     for path in paths {
-        let props = zbus::blocking::fdo::PropertiesProxy::builder(&bus).destination(UPOWER)?.path(path)?.build()?;
-        let all: HashMap<String, OwnedValue> = props.get_all(DEVICE.try_into()?)?.into_iter().collect();
+        let props = zbus::blocking::fdo::PropertiesProxy::builder(&bus)
+            .destination(UPOWER)?
+            .path(path)?
+            .build()?;
+        let all: HashMap<String, OwnedValue> =
+            props.get_all(DEVICE.try_into()?)?.into_iter().collect();
         let get = |key: &str| all.get(key).and_then(|v| v.try_clone().ok());
         devices.push(Device {
             kind: get("Type").and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
-            percent: get("Percentage").and_then(|v| f64::try_from(v).ok()).unwrap_or(0.),
-            state: get("State").and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
-            model: get("Model").and_then(|v| String::try_from(v).ok()).unwrap_or_default(),
-            present: get("IsPresent").and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
-            power_supply: get("PowerSupply").and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
+            percent: get("Percentage")
+                .and_then(|v| f64::try_from(v).ok())
+                .unwrap_or(0.),
+            state: get("State")
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(0),
+            model: get("Model")
+                .and_then(|v| String::try_from(v).ok())
+                .unwrap_or_default(),
+            present: get("IsPresent")
+                .and_then(|v| bool::try_from(v).ok())
+                .unwrap_or(false),
+            power_supply: get("PowerSupply")
+                .and_then(|v| bool::try_from(v).ok())
+                .unwrap_or(false),
         });
     }
     Ok(devices)
@@ -93,19 +114,78 @@ mod tests {
     #[test]
     fn keeps_peripherals_and_drops_the_laptop_battery() {
         let devices = [
-            Device { kind: 2, percent: 71., state: 2, model: "BAT0".into(), present: true, power_supply: true },
-            Device { kind: 5, percent: 54.4, state: 2, model: "MX Master 3".into(), present: true, power_supply: false },
-            Device { kind: 6, percent: 100., state: 4, model: "K380".into(), present: true, power_supply: false },
-            Device { kind: 17, percent: 30., state: 2, model: "WH-1000XM4".into(), present: false, power_supply: false },
-            Device { kind: 19, percent: 8., state: 1, model: "Buds".into(), present: true, power_supply: false },
+            Device {
+                kind: 2,
+                percent: 71.,
+                state: 2,
+                model: "BAT0".into(),
+                present: true,
+                power_supply: true,
+            },
+            Device {
+                kind: 5,
+                percent: 54.4,
+                state: 2,
+                model: "MX Master 3".into(),
+                present: true,
+                power_supply: false,
+            },
+            Device {
+                kind: 6,
+                percent: 100.,
+                state: 4,
+                model: "K380".into(),
+                present: true,
+                power_supply: false,
+            },
+            Device {
+                kind: 17,
+                percent: 30.,
+                state: 2,
+                model: "WH-1000XM4".into(),
+                present: false,
+                power_supply: false,
+            },
+            Device {
+                kind: 19,
+                percent: 8.,
+                state: 1,
+                model: "Buds".into(),
+                present: true,
+                power_supply: false,
+            },
         ];
-        let got: Vec<_> = readings(&devices).into_iter().map(|r| (r.kind, r.name, r.level)).collect();
+        let got: Vec<_> = readings(&devices)
+            .into_iter()
+            .map(|r| (r.kind, r.name, r.level))
+            .collect();
         assert_eq!(
             got,
             [
-                (DeviceKind::Mouse, "MX Master 3".into(), Level::Single { percent: 54, charging: false }),
-                (DeviceKind::Keyboard, "K380".into(), Level::Single { percent: 100, charging: true }),
-                (DeviceKind::Headset, "Buds".into(), Level::Single { percent: 8, charging: true }),
+                (
+                    DeviceKind::Mouse,
+                    "MX Master 3".into(),
+                    Level::Single {
+                        percent: 54,
+                        charging: false
+                    }
+                ),
+                (
+                    DeviceKind::Keyboard,
+                    "K380".into(),
+                    Level::Single {
+                        percent: 100,
+                        charging: true
+                    }
+                ),
+                (
+                    DeviceKind::Headset,
+                    "Buds".into(),
+                    Level::Single {
+                        percent: 8,
+                        charging: true
+                    }
+                ),
             ]
         );
     }

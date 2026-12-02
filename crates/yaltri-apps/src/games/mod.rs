@@ -34,7 +34,15 @@ pub enum Launcher {
 impl Launcher {
     /// Launchers that exist on this platform, in settings order.
     pub const PLATFORM: &'static [Launcher] = if cfg!(windows) {
-        &[Launcher::Steam, Launcher::Xbox, Launcher::Epic, Launcher::Riot, Launcher::Gog, Launcher::Ubisoft, Launcher::Ea]
+        &[
+            Launcher::Steam,
+            Launcher::Xbox,
+            Launcher::Epic,
+            Launcher::Riot,
+            Launcher::Gog,
+            Launcher::Ubisoft,
+            Launcher::Ea,
+        ]
     } else {
         &[Launcher::Steam, Launcher::Heroic, Launcher::Lutris]
     };
@@ -104,7 +112,11 @@ pub fn discover(settings: &GamesSettings) -> Vec<App> {
             continue;
         }
         let found = discover_one(launcher);
-        tracing::debug!(launcher = launcher.display_name(), count = found.len(), "games discovered");
+        tracing::debug!(
+            launcher = launcher.display_name(),
+            count = found.len(),
+            "games discovered"
+        );
         games.extend(found);
     }
     games
@@ -112,9 +124,14 @@ pub fn discover(settings: &GamesSettings) -> Vec<App> {
 
 fn discover_one(launcher: Launcher) -> Vec<App> {
     match launcher {
-        Launcher::Steam => steam::roots().iter().flat_map(|r| steam::discover(r)).collect(),
+        Launcher::Steam => steam::roots()
+            .iter()
+            .flat_map(|r| steam::discover(r))
+            .collect(),
         #[cfg(windows)]
-        Launcher::Epic => epic::manifests_dir().map(|d| epic::discover(&d)).unwrap_or_default(),
+        Launcher::Epic => epic::manifests_dir()
+            .map(|d| epic::discover(&d))
+            .unwrap_or_default(),
         #[cfg(windows)]
         Launcher::Gog => windows_stores::gog(),
         #[cfg(windows)]
@@ -123,7 +140,10 @@ fn discover_one(launcher: Launcher) -> Vec<App> {
         Launcher::Ea => windows_stores::ea(),
         #[cfg(windows)]
         Launcher::Riot => riot::discover(),
-        Launcher::Heroic => linux_stores::heroic_roots().iter().flat_map(|r| linux_stores::heroic(r)).collect(),
+        Launcher::Heroic => linux_stores::heroic_roots()
+            .iter()
+            .flat_map(|r| linux_stores::heroic(r))
+            .collect(),
         Launcher::Lutris if !cfg!(windows) => linux_stores::lutris(),
         // Xbox games come with the Store app listing (see `windows::store_apps`).
         _ => Vec::new(),

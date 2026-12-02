@@ -7,9 +7,10 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::BorrowAppContext;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Task, Transformation, Window, div, img, px, radians,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, Context, Div, Entity,
+    FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task, Transformation,
+    Window, div, img, px, radians,
 };
 use yaltri_apps::games::Launcher;
 use yaltri_color::Format;
@@ -147,7 +148,10 @@ impl SettingsView {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let daemon = cx.global::<Daemon>();
         let settings = daemon.settings.clone();
-        let warning = daemon.settings_warning.clone().map(|e| tf("settings.recovered", &[("error", &e)]).into());
+        let warning = daemon
+            .settings_warning
+            .clone()
+            .map(|e| tf("settings.recovered", &[("error", &e)]).into());
         let mut subscriptions = vec![theme::follow_system(window, cx)];
         let rows = ToolId::ALL
             .into_iter()
@@ -155,16 +159,31 @@ impl SettingsView {
                 let value = settings.hotkey(tool).to_owned();
                 let hotkey = cx.new(|cx| ShortcutInput::new(tool.as_str(), value, window, cx));
                 // A recorded shortcut takes effect immediately.
-                subscriptions.push(cx.subscribe(&hotkey, |this: &mut Self, _, _: &ShortcutChanged, cx| this.save(cx)));
-                ToolRow { tool, enabled: settings.is_enabled(tool), hotkey, refused: None }
+                subscriptions.push(
+                    cx.subscribe(&hotkey, |this: &mut Self, _, _: &ShortcutChanged, cx| {
+                        this.save(cx)
+                    }),
+                );
+                ToolRow {
+                    tool,
+                    enabled: settings.is_enabled(tool),
+                    hotkey,
+                    refused: None,
+                }
             })
             .collect();
-        let media_next =
-            cx.new(|cx| ShortcutInput::new("media-next", settings.media.next_hotkey.clone(), window, cx));
-        let media_prev =
-            cx.new(|cx| ShortcutInput::new("media-prev", settings.media.prev_hotkey.clone(), window, cx));
+        let media_next = cx.new(|cx| {
+            ShortcutInput::new("media-next", settings.media.next_hotkey.clone(), window, cx)
+        });
+        let media_prev = cx.new(|cx| {
+            ShortcutInput::new("media-prev", settings.media.prev_hotkey.clone(), window, cx)
+        });
         for input in [&media_next, &media_prev] {
-            subscriptions.push(cx.subscribe(input, |this: &mut Self, _, _: &ShortcutChanged, cx| this.save(cx)));
+            subscriptions.push(
+                cx.subscribe(input, |this: &mut Self, _, _: &ShortcutChanged, cx| {
+                    this.save(cx)
+                }),
+            );
         }
         // Re-render once a second so the index status stays live.
         let refresh = cx.spawn(async move |this, cx| {
@@ -189,7 +208,10 @@ impl SettingsView {
             media_detected: yaltri_platform::media::backend()
                 .list_players()
                 .into_iter()
-                .map(|p| yaltri_core::MediaTarget { id: p.id, label: p.label })
+                .map(|p| yaltri_core::MediaTarget {
+                    id: p.id,
+                    label: p.label,
+                })
                 .collect(),
             media_refreshing: false,
             media_move: None,
@@ -216,11 +238,17 @@ impl SettingsView {
     }
 
     fn row(&self, tool: ToolId) -> &ToolRow {
-        self.rows.iter().find(|r| r.tool == tool).expect("one row per tool")
+        self.rows
+            .iter()
+            .find(|r| r.tool == tool)
+            .expect("one row per tool")
     }
 
     fn row_mut(&mut self, tool: ToolId) -> &mut ToolRow {
-        self.rows.iter_mut().find(|r| r.tool == tool).expect("one row per tool")
+        self.rows
+            .iter_mut()
+            .find(|r| r.tool == tool)
+            .expect("one row per tool")
     }
 
     fn flash(&mut self, is_error: bool, text: SharedString, cx: &mut Context<Self>) {
@@ -270,8 +298,8 @@ impl SettingsView {
         settings.picker.copy_format = self.copy_format.key().into();
         settings.general.language = self.language.clone();
         settings.general.theme = self.theme.key().into();
-        let looks_changed =
-            settings.general.language != previous.general.language || settings.general.theme != previous.general.theme;
+        let looks_changed = settings.general.language != previous.general.language
+            || settings.general.theme != previous.general.theme;
 
         // Two tools on one shortcut: keep the second one's old shortcut.
         if let Some((a, b)) = settings.hotkey_conflicts().first().copied() {
@@ -283,8 +311,14 @@ impl SettingsView {
             return;
         }
 
-        if let Err(e) = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings.clone(), cx)) {
-            self.flash(true, tf("settings.save_failed", &[("error", &format!("{e:#}"))]).into(), cx);
+        if let Err(e) =
+            cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings.clone(), cx))
+        {
+            self.flash(
+                true,
+                tf("settings.save_failed", &[("error", &format!("{e:#}"))]).into(),
+                cx,
+            );
             return;
         }
         // Language and theme apply to every open window right away.
@@ -298,7 +332,10 @@ impl SettingsView {
             .global::<Daemon>()
             .hotkey_errors
             .iter()
-            .filter(|e| e.kind == HotkeyErrorKind::InUse && settings.hotkey(e.tool) != previous.hotkey(e.tool))
+            .filter(|e| {
+                e.kind == HotkeyErrorKind::InUse
+                    && settings.hotkey(e.tool) != previous.hotkey(e.tool)
+            })
             .map(|e| e.tool)
             .collect();
         if !in_use.is_empty() {
@@ -331,12 +368,20 @@ impl SettingsView {
                 // Keep the config in step (the OS entry stays the truth).
                 let mut settings = cx.global::<Daemon>().settings.clone();
                 settings.general.start_with_system = on;
-                if let Err(e) = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings, cx)) {
+                if let Err(e) =
+                    cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings, cx))
+                {
                     tracing::warn!("saving start_with_system failed: {e:#}");
                 }
             }
             Err(e) => {
-                self.autostart_error = Some(tf("settings.general.autostart_failed", &[("error", &format!("{e:#}"))]).into());
+                self.autostart_error = Some(
+                    tf(
+                        "settings.general.autostart_failed",
+                        &[("error", &format!("{e:#}"))],
+                    )
+                    .into(),
+                );
             }
         }
         cx.notify();
@@ -352,7 +397,11 @@ impl SettingsView {
     }
 
     fn move_media_target(&mut self, from: usize, up: bool, cx: &mut Context<Self>) {
-        let to = if up { from.checked_sub(1) } else { Some(from + 1).filter(|&t| t < self.media_targets.len()) };
+        let to = if up {
+            from.checked_sub(1)
+        } else {
+            Some(from + 1).filter(|&t| t < self.media_targets.len())
+        };
         if let Some(to) = to {
             self.media_targets.swap(from, to);
             // Highlight the row at its new spot so the move is visible.
@@ -386,13 +435,23 @@ impl SettingsView {
         self.media_refreshing = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let players = cx.background_executor().spawn(async { yaltri_platform::media::backend().list_players() }).await;
+            let players = cx
+                .background_executor()
+                .spawn(async { yaltri_platform::media::backend().list_players() })
+                .await;
             // A floor on the spin so the feedback is visible even when the
             // enumeration returns instantly.
-            cx.background_executor().timer(Duration::from_millis(500)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(500))
+                .await;
             let _ = this.update(cx, |this, cx| {
-                this.media_detected =
-                    players.into_iter().map(|p| yaltri_core::MediaTarget { id: p.id, label: p.label }).collect();
+                this.media_detected = players
+                    .into_iter()
+                    .map(|p| yaltri_core::MediaTarget {
+                        id: p.id,
+                        label: p.label,
+                    })
+                    .collect();
                 this.media_refreshing = false;
                 cx.notify();
             });
@@ -416,21 +475,32 @@ impl SettingsView {
     /// The message under a tool's shortcut field, if any.
     fn shortcut_message(&self, tool: ToolId, cx: &App) -> Option<SharedString> {
         let row = self.row(tool);
-        row.refused.clone().or_else(|| row.hotkey.read(cx).error()).or_else(|| {
-            cx.global::<Daemon>().hotkey_errors.iter().find(|e| e.tool == tool && row.enabled).map(|e| match &e.kind {
-                HotkeyErrorKind::InUse => t("settings.shortcut.in_use").into(),
-                HotkeyErrorKind::Invalid(_) => t("settings.shortcut.invalid").into(),
-                HotkeyErrorKind::SharedWithPowerToys(module) => {
-                    tf("settings.shortcut.powertoys", &[("module", module)]).into()
-                }
+        row.refused
+            .clone()
+            .or_else(|| row.hotkey.read(cx).error())
+            .or_else(|| {
+                cx.global::<Daemon>()
+                    .hotkey_errors
+                    .iter()
+                    .find(|e| e.tool == tool && row.enabled)
+                    .map(|e| match &e.kind {
+                        HotkeyErrorKind::InUse => t("settings.shortcut.in_use").into(),
+                        HotkeyErrorKind::Invalid(_) => t("settings.shortcut.invalid").into(),
+                        HotkeyErrorKind::SharedWithPowerToys(module) => {
+                            tf("settings.shortcut.powertoys", &[("module", module)]).into()
+                        }
+                    })
             })
-        })
     }
 }
 
 /// "1 game" / "4 games".
 fn games_count(n: usize) -> String {
-    if n == 1 { t("settings.games.count_one").into() } else { tf("settings.games.count", &[("n", &n.to_string())]) }
+    if n == 1 {
+        t("settings.games.count_one").into()
+    } else {
+        tf("settings.games.count", &[("n", &n.to_string())])
+    }
 }
 
 /// `1893440` -> `1.9M`.
@@ -461,28 +531,47 @@ fn index_status(daemon: &Daemon, p: &Palette) -> (gpui_kit::Hsla, String, String
         Phase::Loading => (p.accent, t("settings.index.loading").into(), String::new()),
         Phase::Scanning { found } => {
             let main = tf("settings.index.scanning", &[("found", &compact(found))]);
-            let detail = if s.entries > 0 { t("settings.index.scanning_detail").into() } else { String::new() };
+            let detail = if s.entries > 0 {
+                t("settings.index.scanning_detail").into()
+            } else {
+                String::new()
+            };
             (p.accent, main, detail)
         }
         Phase::Ready => {
-            let mut detail = tf("settings.index.size", &[("mib", &(s.memory_bytes / (1 << 20)).to_string())]);
+            let mut detail = tf(
+                "settings.index.size",
+                &[("mib", &(s.memory_bytes / (1 << 20)).to_string())],
+            );
             if let (Some(at), Some(took)) = (s.last_scan, s.last_scan_took) {
                 detail += " · ";
                 detail += &tf(
                     "settings.index.last_scan",
-                    &[("ago", &ago(at)), ("secs", &format!("{:.0}", took.as_secs_f32()))],
+                    &[
+                        ("ago", &ago(at)),
+                        ("secs", &format!("{:.0}", took.as_secs_f32())),
+                    ],
                 );
             }
             if s.watched.is_empty() {
                 detail += " · ";
                 detail += t("settings.index.no_watch");
             }
-            (p.success, tf("settings.index.ready", &[("count", &compact(s.entries))]), detail)
+            (
+                p.success,
+                tf("settings.index.ready", &[("count", &compact(s.entries))]),
+                detail,
+            )
         }
     }
 }
 
-fn section_header(title: &str, description: Option<&str>, toggle: Option<AnyElement>, p: &Palette) -> Div {
+fn section_header(
+    title: &str,
+    description: Option<&str>,
+    toggle: Option<AnyElement>,
+    p: &Palette,
+) -> Div {
     div()
         .pt(px(20.))
         .pb(px(10.))
@@ -503,7 +592,12 @@ fn section_header(title: &str, description: Option<&str>, toggle: Option<AnyElem
                         .child(title.to_owned()),
                 )
                 .when_some(description, |d, text| {
-                    d.child(div().ts(12., 16.).text_color(p.muted).child(text.to_owned()))
+                    d.child(
+                        div()
+                            .ts(12., 16.)
+                            .text_color(p.muted)
+                            .child(text.to_owned()),
+                    )
                 }),
         )
         .children(toggle)
@@ -526,7 +620,13 @@ fn card(enabled: bool, p: &Palette) -> Div {
 
 /// Covers a card so nothing inside reacts while its tool is off.
 fn blocker() -> impl IntoElement {
-    div().id("blocker").absolute().top_0().left_0().size_full().occlude()
+    div()
+        .id("blocker")
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .occlude()
 }
 
 fn group_label(label: &str, right: Option<String>, p: &Palette) -> Div {
@@ -545,7 +645,9 @@ fn group_label(label: &str, right: Option<String>, p: &Palette) -> Div {
                 .text_color(p.muted)
                 .child(label.to_uppercase()),
         )
-        .when_some(right, |d, r| d.child(div().text_size(px(12.)).text_color(p.muted).child(r)))
+        .when_some(right, |d, r| {
+            d.child(div().text_size(px(12.)).text_color(p.muted).child(r))
+        })
 }
 
 /// A labelled row with a control on the right; `first` rows have no divider.
@@ -562,8 +664,15 @@ fn setting_row(min_h: f32, first: bool, label: &str, hint: Option<&str>, p: &Pal
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(div().ts(14., 20.).text_color(p.foreground).child(label.to_owned()))
-                .when_some(hint, |d, h| d.child(div().ts(12., 16.).text_color(p.muted).child(h.to_owned()))),
+                .child(
+                    div()
+                        .ts(14., 20.)
+                        .text_color(p.foreground)
+                        .child(label.to_owned()),
+                )
+                .when_some(hint, |d, h| {
+                    d.child(div().ts(12., 16.).text_color(p.muted).child(h.to_owned()))
+                }),
         )
 }
 
@@ -592,15 +701,14 @@ impl SettingsView {
                     )
                     .child(self.row(tool).hotkey.clone()),
             )
-            .when_some(message, |d, m| d.child(div().ml(px(92.)).ts(12., 16.).text_color(p.danger).child(m)))
+            .when_some(message, |d, m| {
+                d.child(div().ml(px(92.)).ts(12., 16.).text_color(p.danger).child(m))
+            })
             .when(wayland, |d| {
-                d.child(
-                    div()
-                        .ml(px(92.))
-                        .ts(12., 16.)
-                        .text_color(p.muted)
-                        .child(tf("settings.shortcut.wayland", &[("command", &format!("yaltri toggle {tool}"))])),
-                )
+                d.child(div().ml(px(92.)).ts(12., 16.).text_color(p.muted).child(tf(
+                    "settings.shortcut.wayland",
+                    &[("command", &format!("yaltri toggle {tool}"))],
+                )))
             })
     }
 
@@ -616,33 +724,52 @@ impl SettingsView {
             .sum();
 
         let toggle = ui::switch("launcher-enabled", enabled, p)
-            .on_click(cx.listener(move |this, _, _, cx| this.set_tool_enabled(ToolId::Launcher, !enabled, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_tool_enabled(ToolId::Launcher, !enabled, cx)
+            }))
             .into_any_element();
 
-        let games = Launcher::PLATFORM.iter().copied().enumerate().map(|(ix, launcher)| {
-            let on = launcher.enabled_in(&self.games);
-            let count = counts.get(&launcher).copied().unwrap_or(0);
-            let (text, color) = if !on {
-                (t("settings.games.off").to_owned(), p.muted)
-            } else if count > 0 {
-                (games_count(count), p.foreground)
-            } else {
-                (t("settings.games.none").to_owned(), p.muted)
-            };
-            setting_row(40., ix == 0, launcher.display_name(), None, p)
-                .child(div().flex_none().text_size(px(12.)).text_color(color).child(text))
-                .child(ui::switch(("game", ix), on, p).on_click(cx.listener(move |this, _, _, cx| {
-                    launcher.set_in(&mut this.games, !on);
-                    this.save(cx);
-                })))
-        });
+        let games = Launcher::PLATFORM
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(ix, launcher)| {
+                let on = launcher.enabled_in(&self.games);
+                let count = counts.get(&launcher).copied().unwrap_or(0);
+                let (text, color) = if !on {
+                    (t("settings.games.off").to_owned(), p.muted)
+                } else if count > 0 {
+                    (games_count(count), p.foreground)
+                } else {
+                    (t("settings.games.none").to_owned(), p.muted)
+                };
+                setting_row(40., ix == 0, launcher.display_name(), None, p)
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(color)
+                            .child(text),
+                    )
+                    .child(ui::switch(("game", ix), on, p).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            launcher.set_in(&mut this.games, !on);
+                            this.save(cx);
+                        },
+                    )))
+            });
         let games_block = div()
             .relative()
             .flex()
             .flex_col()
             .when(!self.apps_enabled, |d| {
-                d.opacity(0.45)
-                    .child(div().pt(px(4.)).ts(12., 16.).text_color(p.muted).child(t("settings.games.needs_apps")))
+                d.opacity(0.45).child(
+                    div()
+                        .pt(px(4.))
+                        .ts(12., 16.)
+                        .text_color(p.muted)
+                        .child(t("settings.games.needs_apps")),
+                )
             })
             .children(games)
             .when(!self.apps_enabled, |d| d.child(blocker()));
@@ -652,18 +779,26 @@ impl SettingsView {
         let body = card(enabled, p)
             .child(self.shortcut_row(ToolId::Launcher, p, cx))
             .child(group_label(t("settings.group.sources"), None, p))
-            .child(setting_row(44., true, t("settings.sources.apps"), None, p).child(
-                ui::switch("apps-enabled", apps_on, p).on_click(cx.listener(move |this, _, _, cx| {
-                    this.apps_enabled = !apps_on;
-                    this.save(cx);
-                })),
-            ))
-            .child(setting_row(44., false, t("settings.sources.files"), None, p).child(
-                ui::switch("files-enabled", files_on, p).on_click(cx.listener(move |this, _, _, cx| {
-                    this.files_enabled = !files_on;
-                    this.save(cx);
-                })),
-            ))
+            .child(
+                setting_row(44., true, t("settings.sources.apps"), None, p).child(
+                    ui::switch("apps-enabled", apps_on, p).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.apps_enabled = !apps_on;
+                            this.save(cx);
+                        },
+                    )),
+                ),
+            )
+            .child(
+                setting_row(44., false, t("settings.sources.files"), None, p).child(
+                    ui::switch("files-enabled", files_on, p).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.files_enabled = !files_on;
+                            this.save(cx);
+                        },
+                    )),
+                ),
+            )
             .child(
                 div()
                     .min_h(px(52.))
@@ -680,7 +815,13 @@ impl SettingsView {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().ts(13., 18.).text_color(p.foreground).truncate().child(main))
+                            .child(
+                                div()
+                                    .ts(13., 18.)
+                                    .text_color(p.foreground)
+                                    .truncate()
+                                    .child(main),
+                            )
                             .when(!detail.is_empty(), |d| {
                                 d.child(div().ts(12., 16.).text_color(p.muted).child(detail))
                             }),
@@ -701,8 +842,13 @@ impl SettingsView {
             .when(!enabled, |d| d.child(blocker()));
 
         vec![
-            section_header(tool_name(ToolId::Launcher), Some(t("settings.launcher.description")), Some(toggle), p)
-                .into_any_element(),
+            section_header(
+                tool_name(ToolId::Launcher),
+                Some(t("settings.launcher.description")),
+                Some(toggle),
+                p,
+            )
+            .into_any_element(),
             body.into_any_element(),
         ]
     }
@@ -711,40 +857,48 @@ impl SettingsView {
         // Each language in its own name; "auto" follows the OS locale.
         let autostart = self.autostart;
         let check_updates = cx.global::<Daemon>().settings.general.check_updates;
-        let languages: [(&str, &str); 3] =
-            [("auto", t("settings.general.language.system")), ("tr", "Türkçe"), ("en", "English")];
-        let current = languages.iter().find(|(key, _)| *key == self.language).map_or(languages[0].1, |(_, name)| *name);
+        let languages: [(&str, &str); 3] = [
+            ("auto", t("settings.general.language.system")),
+            ("tr", "Türkçe"),
+            ("en", "English"),
+        ];
+        let current = languages
+            .iter()
+            .find(|(key, _)| *key == self.language)
+            .map_or(languages[0].1, |(_, name)| *name);
 
-        let language_menu = self.language_menu.then(|| {
-            let items = languages.into_iter().enumerate().map(|(ix, (key, name))| {
-                let selected = key == self.language;
-                div()
-                    .id(("language-item", ix))
-                    .h(px(32.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(p.list_hover))
-                    .child(
-                        div().size(px(16.)).flex_none().when(selected, |d| d.child(ui::icon("check", 16., p.accent_strong))),
-                    )
-                    .child(div().text_size(px(13.)).child(name))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.language = key.to_owned();
-                        this.language_menu = false;
-                        this.save(cx);
-                    }))
-            });
-            let trigger = self.language_trigger?;
-            Some(ui::dropdown(
-                trigger,
-                ui::dropdown_list("language-list", trigger, p).children(items),
-            ))
-        })
-        .flatten();
+        let language_menu = self
+            .language_menu
+            .then(|| {
+                let items = languages.into_iter().enumerate().map(|(ix, (key, name))| {
+                    let selected = key == self.language;
+                    div()
+                        .id(("language-item", ix))
+                        .h(px(32.))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.list_hover))
+                        .child(div().size(px(16.)).flex_none().when(selected, |d| {
+                            d.child(ui::icon("check", 16., p.accent_strong))
+                        }))
+                        .child(div().text_size(px(13.)).child(name))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.language = key.to_owned();
+                            this.language_menu = false;
+                            this.save(cx);
+                        }))
+                });
+                let trigger = self.language_trigger?;
+                Some(ui::dropdown(
+                    trigger,
+                    ui::dropdown_list("language-list", trigger, p).children(items),
+                ))
+            })
+            .flatten();
         let language_button = div()
             .relative()
             .flex_none()
@@ -766,7 +920,9 @@ impl SettingsView {
                     .hover(|s| s.border_color(p.border_strong))
                     .child(div().truncate().child(current))
                     .child(ui::icon("chevron-down", 14., p.muted))
-                    .child(ui::track_bounds(cx.weak_entity(), |this: &mut Self, b| this.language_trigger = Some(b)))
+                    .child(ui::track_bounds(cx.weak_entity(), |this: &mut Self, b| {
+                        this.language_trigger = Some(b)
+                    }))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.language_menu = !this.language_menu;
                         cx.notify();
@@ -780,12 +936,14 @@ impl SettingsView {
                 ThemeChoice::Dark => ("moon", t("settings.general.theme.dark")),
                 ThemeChoice::Light => ("sun", t("settings.general.theme.light")),
             };
-            ui::segment(choice.key(), icon, label, choice == self.theme, p).on_click(cx.listener(move |this, _, _, cx| {
-                if this.theme != choice {
-                    this.theme = choice;
-                    this.save(cx);
-                }
-            }))
+            ui::segment(choice.key(), icon, label, choice == self.theme, p).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    if this.theme != choice {
+                        this.theme = choice;
+                        this.save(cx);
+                    }
+                },
+            ))
         });
 
         let body = div()
@@ -801,72 +959,107 @@ impl SettingsView {
                     .flex()
                     .flex_col()
                     .child(
-                        setting_row(56., true, t("settings.general.autostart"), Some(t("settings.general.autostart_hint")), p)
-                            .child(ui::switch("autostart", autostart, p).on_click(cx.listener(move |this, _, _, cx| {
-                                this.set_autostart(!autostart, cx)
-                            }))),
+                        setting_row(
+                            56.,
+                            true,
+                            t("settings.general.autostart"),
+                            Some(t("settings.general.autostart_hint")),
+                            p,
+                        )
+                        .child(
+                            ui::switch("autostart", autostart, p).on_click(cx.listener(
+                                move |this, _, _, cx| this.set_autostart(!autostart, cx),
+                            )),
+                        ),
                     )
                     .when_some(self.autostart_error.clone(), |d, e| {
                         d.child(div().pb(px(12.)).ts(12., 16.).text_color(p.danger).child(e))
                     }),
             )
             .child(
-                setting_row(56., false, t("settings.general.check_updates"), Some(t("settings.general.check_updates_hint")), p)
-                    .child(ui::switch("check-updates", check_updates, p).on_click(cx.listener(move |this, _, _, cx| {
-                        this.set_check_updates(!check_updates, cx)
-                    }))),
+                setting_row(
+                    56.,
+                    false,
+                    t("settings.general.check_updates"),
+                    Some(t("settings.general.check_updates_hint")),
+                    p,
+                )
+                .child(ui::switch("check-updates", check_updates, p).on_click(
+                    cx.listener(move |this, _, _, cx| this.set_check_updates(!check_updates, cx)),
+                )),
             )
             .child(
-                setting_row(56., false, t("settings.general.language"), Some(t("settings.general.language_hint")), p)
-                    .child(language_button),
+                setting_row(
+                    56.,
+                    false,
+                    t("settings.general.language"),
+                    Some(t("settings.general.language_hint")),
+                    p,
+                )
+                .child(language_button),
             )
             .child(
-                setting_row(56., false, t("settings.general.theme"), Some(t("settings.general.theme_hint")), p)
-                    .child(ui::segmented_track(p).children(segments)),
+                setting_row(
+                    56.,
+                    false,
+                    t("settings.general.theme"),
+                    Some(t("settings.general.theme_hint")),
+                    p,
+                )
+                .child(ui::segmented_track(p).children(segments)),
             );
 
-        vec![section_header(t("settings.general.title"), None, None, p).into_any_element(), body.into_any_element()]
+        vec![
+            section_header(t("settings.general.title"), None, None, p).into_any_element(),
+            body.into_any_element(),
+        ]
     }
 
     fn picker_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let enabled = self.row(ToolId::Picker).enabled;
         let toggle = ui::switch("picker-enabled", enabled, p)
-            .on_click(cx.listener(move |this, _, _, cx| this.set_tool_enabled(ToolId::Picker, !enabled, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_tool_enabled(ToolId::Picker, !enabled, cx)
+            }))
             .into_any_element();
 
-        let format_menu = self.format_menu.then(|| {
-            let items = Format::ALL.into_iter().enumerate().map(|(ix, f)| {
-                let selected = f == self.copy_format;
-                div()
-                    .id(("format-item", ix))
-                    .h(px(32.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(p.list_hover))
-                    .child(
-                        div()
-                            .size(px(16.))
-                            .flex_none()
-                            .when(selected, |d| d.child(ui::icon("check", 16., p.accent_strong))),
-                    )
-                    .child(div().font_family(theme::mono_font()).text_size(px(13.)).child(f.label()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.copy_format = f;
-                        this.format_menu = false;
-                        cx.notify();
-                    }))
-            });
-            let trigger = self.format_trigger?;
-            Some(ui::dropdown(
-                trigger,
-                ui::dropdown_list("format-list", trigger, p).children(items),
-            ))
-        })
-        .flatten();
+        let format_menu = self
+            .format_menu
+            .then(|| {
+                let items = Format::ALL.into_iter().enumerate().map(|(ix, f)| {
+                    let selected = f == self.copy_format;
+                    div()
+                        .id(("format-item", ix))
+                        .h(px(32.))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.list_hover))
+                        .child(div().size(px(16.)).flex_none().when(selected, |d| {
+                            d.child(ui::icon("check", 16., p.accent_strong))
+                        }))
+                        .child(
+                            div()
+                                .font_family(theme::mono_font())
+                                .text_size(px(13.))
+                                .child(f.label()),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.copy_format = f;
+                            this.format_menu = false;
+                            cx.notify();
+                        }))
+                });
+                let trigger = self.format_trigger?;
+                Some(ui::dropdown(
+                    trigger,
+                    ui::dropdown_list("format-list", trigger, p).children(items),
+                ))
+            })
+            .flatten();
 
         let open_editor = self.picker_open_editor;
         let format_button = div().relative().flex_none().child(
@@ -888,7 +1081,9 @@ impl SettingsView {
                 .hover(|s| s.border_color(p.border_strong))
                 .child(self.copy_format.label())
                 .child(ui::icon("chevron-down", 14., p.muted))
-                .child(ui::track_bounds(cx.weak_entity(), |this: &mut Self, b| this.format_trigger = Some(b)))
+                .child(ui::track_bounds(cx.weak_entity(), |this: &mut Self, b| {
+                    this.format_trigger = Some(b)
+                }))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.format_menu = !this.format_menu;
                     cx.notify();
@@ -907,17 +1102,26 @@ impl SettingsView {
                 )
                 .child(format_button.children(format_menu)),
             )
-            .child(setting_row(48., false, t("settings.picker.open_editor"), None, p).child(
-                ui::switch("picker-editor", open_editor, p).on_click(cx.listener(move |this, _, _, cx| {
-                    this.picker_open_editor = !open_editor;
-                    cx.notify();
-                })),
-            ))
+            .child(
+                setting_row(48., false, t("settings.picker.open_editor"), None, p).child(
+                    ui::switch("picker-editor", open_editor, p).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.picker_open_editor = !open_editor;
+                            cx.notify();
+                        },
+                    )),
+                ),
+            )
             .when(!enabled, |d| d.child(blocker()));
 
         vec![
-            section_header(tool_name(ToolId::Picker), Some(t("settings.picker.description")), Some(toggle), p)
-                .into_any_element(),
+            section_header(
+                tool_name(ToolId::Picker),
+                Some(t("settings.picker.description")),
+                Some(toggle),
+                p,
+            )
+            .into_any_element(),
             body.into_any_element(),
         ]
     }
@@ -928,24 +1132,45 @@ impl SettingsView {
     fn udev_row(&self, p: &Palette, cx: &mut Context<Self>) -> Div {
         use yaltri_platform::battery::udev;
         if !udev::can_install() {
-            return setting_row(56., false, t("settings.battery.linux"), Some(t("settings.battery.linux_hint_manual")), p)
-                .child(
-                    ui::button("battery-udev-copy", ButtonKind::Secondary, p)
-                        .child(ui::icon("copy", 14., p.foreground))
-                        .child(t("settings.battery.copy"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(udev::manual_command()));
-                            this.flash(false, t("settings.battery.copied").into(), cx);
-                        })),
-                );
+            return setting_row(
+                56.,
+                false,
+                t("settings.battery.linux"),
+                Some(t("settings.battery.linux_hint_manual")),
+                p,
+            )
+            .child(
+                ui::button("battery-udev-copy", ButtonKind::Secondary, p)
+                    .child(ui::icon("copy", 14., p.foreground))
+                    .child(t("settings.battery.copy"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                            udev::manual_command(),
+                        ));
+                        this.flash(false, t("settings.battery.copied").into(), cx);
+                    })),
+            );
         }
         let busy = self.udev_busy;
         let button = ui::button("battery-udev", ButtonKind::Primary, p)
             .child(ui::icon("check", 14., p.accent_fg))
-            .child(if busy { t("settings.battery.granting") } else { t("settings.battery.grant") })
+            .child(if busy {
+                t("settings.battery.granting")
+            } else {
+                t("settings.battery.grant")
+            })
             .when(busy, |b| b.opacity(0.7).cursor_default())
-            .when(!busy, |b| b.on_click(cx.listener(|this, _, _, cx| this.install_udev(cx))));
-        setting_row(56., false, t("settings.battery.linux"), Some(t("settings.battery.linux_hint")), p).child(button)
+            .when(!busy, |b| {
+                b.on_click(cx.listener(|this, _, _, cx| this.install_udev(cx)))
+            });
+        setting_row(
+            56.,
+            false,
+            t("settings.battery.linux"),
+            Some(t("settings.battery.linux_hint")),
+            p,
+        )
+        .child(button)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -974,7 +1199,15 @@ impl SettingsView {
                     Ok(Outcome::Cancelled) => cx.notify(),
                     Err(e) => {
                         tracing::warn!("installing the battery udev rule failed: {e:#}");
-                        this.flash(true, tf("settings.battery.grant_failed", &[("error", &format!("{e:#}"))]).into(), cx);
+                        this.flash(
+                            true,
+                            tf(
+                                "settings.battery.grant_failed",
+                                &[("error", &format!("{e:#}"))],
+                            )
+                            .into(),
+                            cx,
+                        );
                     }
                 }
             });
@@ -985,7 +1218,9 @@ impl SettingsView {
     fn battery_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let enabled = self.row(ToolId::Battery).enabled;
         let toggle = ui::switch("battery-enabled", enabled, p)
-            .on_click(cx.listener(move |this, _, _, cx| this.set_tool_enabled(ToolId::Battery, !enabled, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.set_tool_enabled(ToolId::Battery, !enabled, cx)
+            }))
             .into_any_element();
         let readings = cx.global::<Daemon>().battery.clone();
         let mut body = card(enabled, p);
@@ -996,7 +1231,13 @@ impl SettingsView {
                 (true, false) => t("battery.searching"),
                 (true, true) => t("settings.battery.none"),
             };
-            body = body.child(setting_row(56., true, label, Some(t("settings.battery.supported")), p));
+            body = body.child(setting_row(
+                56.,
+                true,
+                label,
+                Some(t("settings.battery.supported")),
+                p,
+            ));
         }
         for (i, r) in readings.iter().enumerate() {
             let detail = crate::battery::detail(r.level);
@@ -1019,19 +1260,32 @@ impl SettingsView {
         }
         let body = body.when(!enabled, |d| d.child(blocker()));
         vec![
-            section_header(tool_name(ToolId::Battery), Some(t("settings.battery.description")), Some(toggle), p)
-                .into_any_element(),
+            section_header(
+                tool_name(ToolId::Battery),
+                Some(t("settings.battery.description")),
+                Some(toggle),
+                p,
+            )
+            .into_any_element(),
             body.into_any_element(),
         ]
     }
 
     fn media_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let enabled = self.row(ToolId::Media).enabled;
-        let toggle = ui::switch("media-enabled", enabled, p)
-            .on_click(cx.listener(move |this, _, _, cx| this.set_tool_enabled(ToolId::Media, !enabled, cx)))
-            .into_any_element();
-        let header = section_header(tool_name(ToolId::Media), Some(t("settings.media.description")), Some(toggle), p)
-            .into_any_element();
+        let toggle =
+            ui::switch("media-enabled", enabled, p)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_tool_enabled(ToolId::Media, !enabled, cx)
+                }))
+                .into_any_element();
+        let header = section_header(
+            tool_name(ToolId::Media),
+            Some(t("settings.media.description")),
+            Some(toggle),
+            p,
+        )
+        .into_any_element();
 
         // Off: show only the header, so the tall body is not drawn behind a
         // scroll-eating blocker (and there is nothing to configure yet).
@@ -1049,25 +1303,55 @@ impl SettingsView {
 
         let mut body = card(enabled, p)
             .child(group_label(t("settings.media.shortcuts"), None, p))
-            .child(self.media_shortcut_row(t("settings.media.play_pause"), self.row(ToolId::Media).hotkey.clone(), true, p))
-            .child(self.media_shortcut_row(t("settings.media.next"), self.media_next.clone(), false, p))
-            .child(self.media_shortcut_row(t("settings.media.previous"), self.media_prev.clone(), false, p))
+            .child(self.media_shortcut_row(
+                t("settings.media.play_pause"),
+                self.row(ToolId::Media).hotkey.clone(),
+                true,
+                p,
+            ))
+            .child(self.media_shortcut_row(
+                t("settings.media.next"),
+                self.media_next.clone(),
+                false,
+                p,
+            ))
+            .child(self.media_shortcut_row(
+                t("settings.media.previous"),
+                self.media_prev.clone(),
+                false,
+                p,
+            ))
             .child(group_label(t("settings.media.capture"), None, p))
             .child(
-                setting_row(48., true, t("settings.media.capture_label"), Some(capture_hint), p).child(
-                    ui::switch("media-capture", capture, p).on_click(cx.listener(move |this, _, _, cx| {
+                setting_row(
+                    48.,
+                    true,
+                    t("settings.media.capture_label"),
+                    Some(capture_hint),
+                    p,
+                )
+                .child(ui::switch("media-capture", capture, p).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.media_capture = !capture;
                         this.save(cx);
-                    })),
-                ),
+                    }),
+                )),
             )
             .child(group_label(t("settings.media.targets"), None, p))
             .child(
-                setting_row(48., true, t("settings.media.prefer_playing"), Some(t("settings.media.prefer_playing_hint")), p)
-                    .child(ui::switch("media-prefer-playing", prefer, p).on_click(cx.listener(move |this, _, _, cx| {
+                setting_row(
+                    48.,
+                    true,
+                    t("settings.media.prefer_playing"),
+                    Some(t("settings.media.prefer_playing_hint")),
+                    p,
+                )
+                .child(ui::switch("media-prefer-playing", prefer, p).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.media_prefer_playing = !prefer;
                         this.save(cx);
-                    }))),
+                    }),
+                )),
             );
         for el in self.media_targets_ui(p, cx) {
             body = body.child(el);
@@ -1078,14 +1362,27 @@ impl SettingsView {
 
     /// A shortcut field with a fixed label column on the left, so the field
     /// has room instead of being squeezed into the right edge.
-    fn media_shortcut_row(&self, label: &str, field: impl IntoElement, first: bool, p: &Palette) -> Div {
+    fn media_shortcut_row(
+        &self,
+        label: &str,
+        field: impl IntoElement,
+        first: bool,
+        p: &Palette,
+    ) -> Div {
         div()
             .min_h(px(52.))
             .flex()
             .items_center()
             .gap(px(12.))
             .when(!first, |d| d.border_t_1().border_color(p.border))
-            .child(div().w(px(96.)).flex_none().ts(13., 18.).text_color(p.muted).child(label.to_owned()))
+            .child(
+                div()
+                    .w(px(96.))
+                    .flex_none()
+                    .ts(13., 18.)
+                    .text_color(p.muted)
+                    .child(label.to_owned()),
+            )
             .child(field)
     }
 
@@ -1103,9 +1400,24 @@ impl SettingsView {
             .collect();
 
         if self.media_targets.is_empty() {
-            out.push(div().py(px(10.)).ts(13., 18.).text_color(p.muted).child(t("settings.media.no_targets")).into_any_element());
+            out.push(
+                div()
+                    .py(px(10.))
+                    .ts(13., 18.)
+                    .text_color(p.muted)
+                    .child(t("settings.media.no_targets"))
+                    .into_any_element(),
+            );
         } else {
-            out.push(div().pt(px(2.)).pb(px(8.)).ts(12., 16.).text_color(p.muted).child(t("settings.media.targets_hint")).into_any_element());
+            out.push(
+                div()
+                    .pt(px(2.))
+                    .pb(px(8.))
+                    .ts(12., 16.)
+                    .text_color(p.muted)
+                    .child(t("settings.media.targets_hint"))
+                    .into_any_element(),
+            );
             let last = self.media_targets.len() - 1;
             for (i, target) in self.media_targets.iter().enumerate() {
                 let row = setting_row(44., i == 0, &target.label, None, p)
@@ -1113,18 +1425,24 @@ impl SettingsView {
                         ui::button(("media-up", i), ButtonKind::Secondary, p)
                             .when(i == 0, |b| b.opacity(0.4))
                             .child(ui::icon("chevron-up", 14., p.foreground))
-                            .on_click(cx.listener(move |this, _, _, cx| this.move_media_target(i, true, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.move_media_target(i, true, cx)
+                            })),
                     )
                     .child(
                         ui::button(("media-down", i), ButtonKind::Secondary, p)
                             .when(i == last, |b| b.opacity(0.4))
                             .child(ui::icon("chevron-down", 14., p.foreground))
-                            .on_click(cx.listener(move |this, _, _, cx| this.move_media_target(i, false, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.move_media_target(i, false, cx)
+                            })),
                     )
                     .child(
                         ui::button(("media-remove", i), ButtonKind::Secondary, p)
                             .child(ui::icon("x", 14., p.danger))
-                            .on_click(cx.listener(move |this, _, _, cx| this.remove_media_target(i, cx))),
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.remove_media_target(i, cx)),
+                            ),
                     );
                 match self.media_move {
                     Some((idx, seq)) if idx == i => {
@@ -1153,29 +1471,51 @@ impl SettingsView {
                 .items_center()
                 .justify_between()
                 .gap(px(8.))
-                .child(div().ts(12., 16.).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t("settings.media.detected")))
+                .child(
+                    div()
+                        .ts(12., 16.)
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.muted)
+                        .child(t("settings.media.detected")),
+                )
                 .child({
                     let refreshing = self.media_refreshing;
                     let icon = ui::icon("refresh-cw", 13., p.foreground);
                     let icon = if refreshing {
-                        icon.with_animation("media-spin", Animation::new(Duration::from_millis(800)).repeat(), |icon, delta| {
-                            icon.with_transformation(Transformation::rotate(radians(delta * std::f32::consts::TAU)))
-                        })
+                        icon.with_animation(
+                            "media-spin",
+                            Animation::new(Duration::from_millis(800)).repeat(),
+                            |icon, delta| {
+                                icon.with_transformation(Transformation::rotate(radians(
+                                    delta * std::f32::consts::TAU,
+                                )))
+                            },
+                        )
                         .into_any_element()
                     } else {
                         icon.into_any_element()
                     };
-                    let btn = ui::button("media-refresh", ButtonKind::Secondary, p).child(icon).child(t("settings.media.refresh"));
+                    let btn = ui::button("media-refresh", ButtonKind::Secondary, p)
+                        .child(icon)
+                        .child(t("settings.media.refresh"));
                     if refreshing {
                         btn.opacity(0.6).into_any_element()
                     } else {
-                        btn.on_click(cx.listener(|this, _, _, cx| this.refresh_media_detected(cx))).into_any_element()
+                        btn.on_click(cx.listener(|this, _, _, cx| this.refresh_media_detected(cx)))
+                            .into_any_element()
                     }
                 })
                 .into_any_element(),
         );
         if detected.is_empty() {
-            out.push(div().py(px(8.)).ts(13., 18.).text_color(p.muted).child(t("settings.media.nothing_running")).into_any_element());
+            out.push(
+                div()
+                    .py(px(8.))
+                    .ts(13., 18.)
+                    .text_color(p.muted)
+                    .child(t("settings.media.nothing_running"))
+                    .into_any_element(),
+            );
         } else {
             for (i, player) in detected.into_iter().enumerate() {
                 let target = player.clone();
@@ -1185,7 +1525,9 @@ impl SettingsView {
                             ui::button(("media-add", i), ButtonKind::Primary, p)
                                 .child(ui::icon("plus", 14., p.accent_fg))
                                 .child(t("settings.media.add"))
-                                .on_click(cx.listener(move |this, _, _, cx| this.add_media_target(target.clone(), cx))),
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.add_media_target(target.clone(), cx)
+                                })),
                         )
                         .into_any_element(),
                 );
@@ -1201,9 +1543,14 @@ impl SettingsView {
         let state = cx.global::<Daemon>().update.clone();
         let status = match &state {
             // Checking, downloading and ready show on the button.
-            UpdateState::Idle | UpdateState::Checking | UpdateState::Downloading(_) | UpdateState::Ready { .. } => None,
+            UpdateState::Idle
+            | UpdateState::Checking
+            | UpdateState::Downloading(_)
+            | UpdateState::Ready { .. } => None,
             UpdateState::UpToDate => Some(t("settings.about.up_to_date").to_owned()),
-            UpdateState::Available(r) => Some(tf("settings.about.available", &[("version", &r.version)])),
+            UpdateState::Available(r) => {
+                Some(tf("settings.about.available", &[("version", &r.version)]))
+            }
             UpdateState::Failed => Some(t("settings.about.check_failed").to_owned()),
         };
         if let Some(status) = status {
@@ -1220,7 +1567,12 @@ impl SettingsView {
                 .text_size(px(12.))
                 .text_color(p.foreground)
                 .cursor_pointer()
-                .child(div().border_b_1().border_color(p.border_strong).child(label))
+                .child(
+                    div()
+                        .border_b_1()
+                        .border_color(p.border_strong)
+                        .child(label),
+                )
                 .child(ui::icon("external-link", 12., p.muted))
                 .on_click(move |_, _, _| {
                     let _ = open::that_detached(url);
@@ -1237,10 +1589,16 @@ impl SettingsView {
         };
         let update_button = match state {
             UpdateState::Checking => busy(t("settings.about.checking").to_owned(), "refresh-cw"),
-            UpdateState::Downloading(r) => busy(tf("settings.about.downloading", &[("version", &r.version)]), "download"),
+            UpdateState::Downloading(r) => busy(
+                tf("settings.about.downloading", &[("version", &r.version)]),
+                "download",
+            ),
             UpdateState::Ready { release, .. } => ui::button("update", ButtonKind::Primary, p)
                 .child(ui::icon("download", 14., p.accent_fg))
-                .child(tf("settings.about.install", &[("version", &release.version)]))
+                .child(tf(
+                    "settings.about.install",
+                    &[("version", &release.version)],
+                ))
                 .on_click(|_, _, cx| {
                     let _ = cx.global::<Daemon>().tx.unbounded_send(Command::Update);
                 }),
@@ -1277,12 +1635,29 @@ impl SettingsView {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().ts(15., 20.).font_weight(FontWeight::SEMIBOLD).child("Yaltri"))
-                            .child(div().ts(12., 16.).text_color(p.muted).truncate().child(version)),
+                            .child(
+                                div()
+                                    .ts(15., 20.)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Yaltri"),
+                            )
+                            .child(
+                                div()
+                                    .ts(12., 16.)
+                                    .text_color(p.muted)
+                                    .truncate()
+                                    .child(version),
+                            ),
                     )
                     .child(update_button),
             )
-            .child(div().ts(13., 19.).text_color(p.muted).italic().child(t("settings.about.tagline")))
+            .child(
+                div()
+                    .ts(13., 19.)
+                    .text_color(p.muted)
+                    .italic()
+                    .child(t("settings.about.tagline")),
+            )
             .child(
                 div()
                     .flex()
@@ -1297,7 +1672,12 @@ impl SettingsView {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(div().ts(12., 16.).text_color(p.muted).child(t("settings.about.config_file")))
+                            .child(
+                                div()
+                                    .ts(12., 16.)
+                                    .text_color(p.muted)
+                                    .child(t("settings.about.config_file")),
+                            )
                             .child(
                                 div()
                                     .ts(12., 18.)
@@ -1323,10 +1703,17 @@ impl SettingsView {
                     .flex()
                     .gap(px(16.))
                     .child(link("source", t("settings.about.source"), update::REPO_URL))
-                    .child(link("licenses", t("settings.about.licenses"), update::LICENSES_URL)),
+                    .child(link(
+                        "licenses",
+                        t("settings.about.licenses"),
+                        update::LICENSES_URL,
+                    )),
             );
 
-        vec![section_header(t("settings.about.title"), None, None, p).into_any_element(), body.into_any_element()]
+        vec![
+            section_header(t("settings.about.title"), None, None, p).into_any_element(),
+            body.into_any_element(),
+        ]
     }
 }
 
@@ -1335,8 +1722,16 @@ impl Render for SettingsView {
         let p = theme::of(window);
 
         // Shortcut fields turn red while their shortcut has a problem.
-        let flags: Vec<(Entity<ShortcutInput>, bool)> =
-            self.rows.iter().map(|r| (r.hotkey.clone(), self.shortcut_message(r.tool, cx).is_some())).collect();
+        let flags: Vec<(Entity<ShortcutInput>, bool)> = self
+            .rows
+            .iter()
+            .map(|r| {
+                (
+                    r.hotkey.clone(),
+                    self.shortcut_message(r.tool, cx).is_some(),
+                )
+            })
+            .collect();
         for (input, conflict) in flags {
             if input.read(cx).is_conflict() != conflict {
                 input.update(cx, |h, cx| h.set_conflict(conflict, cx));
@@ -1399,23 +1794,30 @@ impl Render for SettingsView {
             .children(sections);
 
         let toast = self.toast.clone().map(|(is_error, text)| {
-            div().absolute().left_0().right_0().bottom(px(56. + 12.)).flex().justify_center().child(if is_error {
-                div()
-                    .h(px(32.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(R_MD))
-                    .bg(p.danger_bg)
-                    .border_1()
-                    .border_color(p.danger)
-                    .text_color(p.danger)
-                    .text_size(px(13.))
-                    .shadow(p.shadow_md.clone())
-                    .child(text)
-            } else {
-                ui::toast(text, None, p)
-            })
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(56. + 12.))
+                .flex()
+                .justify_center()
+                .child(if is_error {
+                    div()
+                        .h(px(32.))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(R_MD))
+                        .bg(p.danger_bg)
+                        .border_1()
+                        .border_color(p.danger)
+                        .text_color(p.danger)
+                        .text_size(px(13.))
+                        .shadow(p.shadow_md.clone())
+                        .child(text)
+                } else {
+                    ui::toast(text, None, p)
+                })
         });
 
         // Every setting saves as you change it, so there is no Save button.
@@ -1436,25 +1838,27 @@ impl Render for SettingsView {
         // wheel (the page must not scroll away from the trigger) and closes
         // it on a click outside.
         let dropdown_open = self.language_menu || self.format_menu;
-        ui::window_frame(t("settings.title").into(), p, body).relative().when(dropdown_open, |d| {
-            d.child(
-                div()
-                    .id("dropdown-blocker")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .occlude()
-                    .on_scroll(|_, _, cx| cx.stop_propagation())
-                    .on_mouse_down(
-                        gpui_kit::MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.language_menu = false;
-                            this.format_menu = false;
-                            cx.notify();
-                        }),
-                    ),
-            )
-        })
+        ui::window_frame(t("settings.title").into(), p, body)
+            .relative()
+            .when(dropdown_open, |d| {
+                d.child(
+                    div()
+                        .id("dropdown-blocker")
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .occlude()
+                        .on_scroll(|_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(
+                            gpui_kit::MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.language_menu = false;
+                                this.format_menu = false;
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
     }
 }

@@ -133,7 +133,11 @@ mod tests {
 
     #[test]
     fn parses_and_displays_media() {
-        for action in [MediaAction::PlayPause, MediaAction::Next, MediaAction::Previous] {
+        for action in [
+            MediaAction::PlayPause,
+            MediaAction::Next,
+            MediaAction::Previous,
+        ] {
             let cmd = Command::Media(action);
             assert_eq!(cmd.to_string().parse::<Command>().unwrap(), cmd);
         }

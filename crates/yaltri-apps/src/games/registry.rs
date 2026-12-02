@@ -2,8 +2,8 @@
 
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegGetValueW,
-    RegOpenKeyExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ, RegCloseKey,
+    RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
 };
 
 #[derive(Clone, Copy)]
@@ -29,8 +29,15 @@ pub fn string(hive: Hive, path: &str, value: &str) -> Option<String> {
     let mut len: u32 = 0;
     // SAFETY: size query, then a read into a buffer of that size.
     unsafe {
-        if RegGetValueW(root(hive), path.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), std::ptr::null_mut(), &mut len)
-            != ERROR_SUCCESS
+        if RegGetValueW(
+            root(hive),
+            path.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut len,
+        ) != ERROR_SUCCESS
         {
             return None;
         }
@@ -91,7 +98,11 @@ mod tests {
 
     #[test]
     fn reads_well_known_values() {
-        let pf = string(Hive::LocalMachine, r"SOFTWARE\Microsoft\Windows\CurrentVersion", "ProgramFilesDir");
+        let pf = string(
+            Hive::LocalMachine,
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion",
+            "ProgramFilesDir",
+        );
         assert!(pf.is_some_and(|p| p.len() > 3));
         assert!(!subkeys(Hive::LocalMachine, r"SOFTWARE\Microsoft").is_empty());
         assert!(string(Hive::LocalMachine, r"SOFTWARE\NoSuchKeyYaltri", "x").is_none());

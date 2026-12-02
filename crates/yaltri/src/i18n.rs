@@ -9,8 +9,10 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
 /// (code, file contents). The first one is the fallback.
-const LANGUAGES: &[(&str, &str)] =
-    &[("en", include_str!("../locales/en.toml")), ("tr", include_str!("../locales/tr.toml"))];
+const LANGUAGES: &[(&str, &str)] = &[
+    ("en", include_str!("../locales/en.toml")),
+    ("tr", include_str!("../locales/tr.toml")),
+];
 
 type Table = HashMap<String, String>;
 
@@ -18,7 +20,11 @@ static TABLES: LazyLock<Vec<(&'static str, Table)>> = LazyLock::new(|| {
     LANGUAGES
         .iter()
         .map(|(code, text)| {
-            (*code, toml::from_str::<Table>(text).unwrap_or_else(|e| panic!("locales/{code}.toml: {e}")))
+            (
+                *code,
+                toml::from_str::<Table>(text)
+                    .unwrap_or_else(|e| panic!("locales/{code}.toml: {e}")),
+            )
         })
         .collect()
 });
@@ -27,8 +33,15 @@ static CURRENT: RwLock<usize> = RwLock::new(0);
 
 /// Picks the language: `setting` is "auto" (follow the system) or a code.
 pub fn set_language(setting: &str) {
-    let wanted = if setting == "auto" || setting.is_empty() { system_language() } else { setting.to_owned() };
-    let index = TABLES.iter().position(|(code, _)| *code == wanted).unwrap_or(0);
+    let wanted = if setting == "auto" || setting.is_empty() {
+        system_language()
+    } else {
+        setting.to_owned()
+    };
+    let index = TABLES
+        .iter()
+        .position(|(code, _)| *code == wanted)
+        .unwrap_or(0);
     if let Ok(mut current) = CURRENT.write() {
         *current = index;
     }
@@ -70,10 +83,15 @@ pub fn current() -> &'static str {
 pub fn t(key: &str) -> &'static str {
     let tables: &'static Vec<(&'static str, Table)> = &TABLES;
     let current = *CURRENT.read().unwrap();
-    tables[current].1.get(key).or_else(|| tables[0].1.get(key)).map(String::as_str).unwrap_or_else(|| {
-        tracing::warn!(key, "missing UI string");
-        Box::leak(key.to_owned().into_boxed_str())
-    })
+    tables[current]
+        .1
+        .get(key)
+        .or_else(|| tables[0].1.get(key))
+        .map(String::as_str)
+        .unwrap_or_else(|| {
+            tracing::warn!(key, "missing UI string");
+            Box::leak(key.to_owned().into_boxed_str())
+        })
 }
 
 /// `t(key)` with `{name}` placeholders replaced.
@@ -99,9 +117,18 @@ mod tests {
         for (code, table) in TABLES.iter().skip(1) {
             let mut keys: Vec<_> = table.keys().collect();
             keys.sort();
-            let missing: Vec<_> = reference.iter().filter(|k| !table.contains_key(k.as_str())).collect();
-            let extra: Vec<_> = keys.iter().filter(|k| !TABLES[0].1.contains_key(k.as_str())).collect();
-            assert!(missing.is_empty() && extra.is_empty(), "{code}: missing {missing:?}, extra {extra:?}");
+            let missing: Vec<_> = reference
+                .iter()
+                .filter(|k| !table.contains_key(k.as_str()))
+                .collect();
+            let extra: Vec<_> = keys
+                .iter()
+                .filter(|k| !TABLES[0].1.contains_key(k.as_str()))
+                .collect();
+            assert!(
+                missing.is_empty() && extra.is_empty(),
+                "{code}: missing {missing:?}, extra {extra:?}"
+            );
         }
     }
 
@@ -116,15 +143,22 @@ mod tests {
     #[test]
     fn placeholders_match_between_languages() {
         let names = |s: &str| {
-            let mut v: Vec<String> =
-                s.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(n, _)| n.to_owned())).collect();
+            let mut v: Vec<String> = s
+                .split('{')
+                .skip(1)
+                .filter_map(|p| p.split_once('}').map(|(n, _)| n.to_owned()))
+                .collect();
             v.sort();
             v
         };
         for (key, en) in &TABLES[0].1 {
             for (code, table) in TABLES.iter().skip(1) {
                 if let Some(other) = table.get(key) {
-                    assert_eq!(names(en), names(other), "{code}: placeholders differ in {key}");
+                    assert_eq!(
+                        names(en),
+                        names(other),
+                        "{code}: placeholders differ in {key}"
+                    );
                 }
             }
         }

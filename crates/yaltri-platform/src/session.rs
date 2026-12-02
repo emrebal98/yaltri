@@ -27,8 +27,13 @@ impl Session {
         if !wayland {
             return Session::X11;
         }
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_ascii_lowercase();
-        if desktop.split(':').any(|d| d == "gnome" || d == "unity" || d == "ubuntu") {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if desktop
+            .split(':')
+            .any(|d| d == "gnome" || d == "unity" || d == "ubuntu")
+        {
             Session::WaylandGnome
         } else {
             Session::WaylandLayerShell

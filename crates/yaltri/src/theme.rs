@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-use gpui_kit::{App, BoxShadow, Context, Hsla, SharedString, Subscription, Window, WindowAppearance, point, px, rgba};
+use gpui_kit::{
+    App, BoxShadow, Context, Hsla, SharedString, Subscription, Window, WindowAppearance, point, px,
+    rgba,
+};
 use serde::Deserialize;
 
 const TOKENS_JSON: &str = include_str!("../../../design/yaltri-tokens.json");
@@ -26,14 +29,22 @@ pub fn ui_font() -> SharedString {
         if let Some(family) = yaltri_platform::desktop_font::family() {
             return family.into();
         }
-        if cfg!(windows) { "Segoe UI".into() } else { "Cantarell".into() }
+        if cfg!(windows) {
+            "Segoe UI".into()
+        } else {
+            "Cantarell".into()
+        }
     });
     FONT.clone()
 }
 
 /// Monospace for color values and paths.
 pub fn mono_font() -> SharedString {
-    if cfg!(windows) { "Cascadia Mono".into() } else { "DejaVu Sans Mono".into() }
+    if cfg!(windows) {
+        "Cascadia Mono".into()
+    } else {
+        "DejaVu Sans Mono".into()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -64,7 +75,11 @@ pub struct Palette {
 impl Palette {
     /// Scrim behind dialogs.
     pub fn scrim(&self) -> Hsla {
-        if self.dark { hex("#00000073") } else { hex("#14161C40") }
+        if self.dark {
+            hex("#00000073")
+        } else {
+            hex("#14161C40")
+        }
     }
 
     /// Swatch outline that reads on any color.
@@ -96,7 +111,11 @@ struct ShadowToken {
 pub fn hex(s: &str) -> Hsla {
     let digits = s.trim_start_matches('#');
     let value = u32::from_str_radix(digits, 16).unwrap_or(0);
-    let rgba_value = if digits.len() == 6 { (value << 8) | 0xFF } else { value };
+    let rgba_value = if digits.len() == 6 {
+        (value << 8) | 0xFF
+    } else {
+        value
+    };
     rgba(rgba_value).into()
 }
 
@@ -113,9 +132,14 @@ pub fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
 }
 
 fn load(mode: &str) -> Palette {
-    let tokens: Tokens = serde_json::from_str(TOKENS_JSON).expect("design/yaltri-tokens.json is valid");
+    let tokens: Tokens =
+        serde_json::from_str(TOKENS_JSON).expect("design/yaltri-tokens.json is valid");
     let colors = &tokens.color[mode];
-    let c = |name: &str| hex(colors.get(name).unwrap_or_else(|| panic!("missing color token {mode}.{name}")));
+    let c = |name: &str| {
+        hex(colors
+            .get(name)
+            .unwrap_or_else(|| panic!("missing color token {mode}.{name}")))
+    };
     let shadows = &tokens.shadow[mode];
     let s = |name: &str| -> Vec<BoxShadow> {
         shadows[name]
@@ -202,7 +226,10 @@ pub fn is_dark(appearance: WindowAppearance) -> bool {
     match CHOICE.read().map(|c| *c).unwrap_or_default() {
         ThemeChoice::Dark => true,
         ThemeChoice::Light => false,
-        ThemeChoice::System => matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark),
+        ThemeChoice::System => matches!(
+            appearance,
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        ),
     }
 }
 
@@ -233,7 +260,11 @@ pub fn follow_system<V: 'static>(window: &mut Window, cx: &mut Context<V>) -> Su
 /// our tokens, for the active theme.
 pub fn sync_components(cx: &mut App) {
     let p = of_app(cx);
-    let mode = if p.dark { gpui_kit::component::ThemeMode::Dark } else { gpui_kit::component::ThemeMode::Light };
+    let mode = if p.dark {
+        gpui_kit::component::ThemeMode::Dark
+    } else {
+        gpui_kit::component::ThemeMode::Light
+    };
     gpui_kit::component::Theme::change(mode, None, cx);
     let theme = gpui_kit::component::Theme::global_mut(cx);
     theme.font_family = ui_font();

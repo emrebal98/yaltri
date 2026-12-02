@@ -50,7 +50,10 @@ pub enum UpdateState {
     Available(Release),
     Downloading(Release),
     /// Downloaded and verified; installs on "Restart to update".
-    Ready { release: Release, file: PathBuf },
+    Ready {
+        release: Release,
+        file: PathBuf,
+    },
     Failed,
 }
 
@@ -58,7 +61,10 @@ pub enum UpdateState {
 pub fn check() -> Result<Option<Release>> {
     let body = curl(&["-H", "Accept: application/vnd.github+json", API_URL])?;
     let json: serde_json::Value = serde_json::from_slice(&body).context("parsing release")?;
-    let tag = json.get("tag_name").and_then(|t| t.as_str()).context("release has no tag")?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|t| t.as_str())
+        .context("release has no tag")?;
     let version = tag.trim_start_matches('v').to_owned();
     if !is_newer(&version, VERSION) {
         return Ok(None);
@@ -66,11 +72,26 @@ pub fn check() -> Result<Option<Release>> {
     let asset = json
         .get("assets")
         .and_then(|a| a.as_array())
-        .and_then(|assets| assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(ASSET)))
+        .and_then(|assets| {
+            assets
+                .iter()
+                .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(ASSET))
+        })
         .with_context(|| format!("release {tag} has no {ASSET}"))?;
-    let url = asset.get("browser_download_url").and_then(|u| u.as_str()).context("asset has no url")?.to_owned();
-    let digest = asset.get("digest").and_then(|d| d.as_str()).map(str::to_owned);
-    Ok(Some(Release { version, url, digest }))
+    let url = asset
+        .get("browser_download_url")
+        .and_then(|u| u.as_str())
+        .context("asset has no url")?
+        .to_owned();
+    let digest = asset
+        .get("digest")
+        .and_then(|d| d.as_str())
+        .map(str::to_owned);
+    Ok(Some(Release {
+        version,
+        url,
+        digest,
+    }))
 }
 
 /// Whether this copy can replace itself (otherwise: link to the page).
@@ -78,12 +99,16 @@ pub fn can_install() -> bool {
     if cfg!(debug_assertions) {
         return false;
     }
-    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
     #[cfg(windows)]
     return yaltri_platform::install::is_installed_copy(&exe);
     #[cfg(target_os = "linux")]
     return crate::uninstall_linux::is_installer_copy(&exe)
-        && exe.parent().is_some_and(|dir| std::fs::metadata(dir).is_ok_and(|m| !m.permissions().readonly()));
+        && exe
+            .parent()
+            .is_some_and(|dir| std::fs::metadata(dir).is_ok_and(|m| !m.permissions().readonly()));
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = exe;
@@ -102,7 +127,9 @@ pub fn download(release: &Release) -> Result<PathBuf> {
     curl(&["--max-time", "600", "-o", &path, &release.url])?;
     match &release.digest {
         Some(digest) => {
-            let expected = digest.strip_prefix("sha256:").context("unknown digest format")?;
+            let expected = digest
+                .strip_prefix("sha256:")
+                .context("unknown digest format")?;
             let actual = sha256_hex(&file)?;
             if !actual.eq_ignore_ascii_case(expected) {
                 let _ = std::fs::remove_dir_all(&dir);
@@ -123,7 +150,10 @@ pub fn install(file: &Path) -> Result<()> {
         // starts it, like a run from the Downloads folder.
         use std::os::windows::process::CommandExt as _;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
-        Command::new(file).creation_flags(DETACHED_PROCESS).spawn().context("starting the new version")?;
+        Command::new(file)
+            .creation_flags(DETACHED_PROCESS)
+            .spawn()
+            .context("starting the new version")?;
         Ok(())
     }
     #[cfg(not(windows))]
@@ -136,7 +166,8 @@ pub fn install(file: &Path) -> Result<()> {
         // Copy next to the old one and rename over it: atomic, and a running
         // program's file may be replaced on Linux.
         let staged = exe.with_extension("new");
-        std::fs::copy(&new_binary, &staged).with_context(|| format!("copying to {}", staged.display()))?;
+        std::fs::copy(&new_binary, &staged)
+            .with_context(|| format!("copying to {}", staged.display()))?;
         std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
         std::fs::rename(&staged, &exe).with_context(|| format!("replacing {}", exe.display()))?;
         // Start again once this process has gone (it holds the IPC socket).
@@ -155,10 +186,14 @@ pub fn install(file: &Path) -> Result<()> {
 /// an update that has been installed. A file still in use is skipped and
 /// goes on a later start.
 pub fn remove_old_downloads() {
-    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(version) = name.to_str().and_then(|n| n.strip_prefix("yaltri-update-")) else { continue };
+        let Some(version) = name.to_str().and_then(|n| n.strip_prefix("yaltri-update-")) else {
+            continue;
+        };
         if !is_newer(version, VERSION) {
             let _ = std::fs::remove_dir_all(entry.path());
         }
@@ -167,7 +202,8 @@ pub fn remove_old_downloads() {
 
 fn curl(args: &[&str]) -> Result<Vec<u8>> {
     let mut cmd = Command::new("curl");
-    cmd.args(["-fsSL", "--max-time", "30", "-A", "yaltri"]).args(args);
+    cmd.args(["-fsSL", "--max-time", "30", "-A", "yaltri"])
+        .args(args);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -176,7 +212,10 @@ fn curl(args: &[&str]) -> Result<Vec<u8>> {
     }
     let out = cmd.output().context("running curl")?;
     if !out.status.success() {
-        bail!("curl failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "curl failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(out.stdout)
 }
@@ -185,7 +224,10 @@ fn curl(args: &[&str]) -> Result<Vec<u8>> {
 fn run(cmd: &mut Command) -> Result<()> {
     let out = cmd.output().with_context(|| format!("running {cmd:?}"))?;
     if !out.status.success() {
-        bail!("{cmd:?} failed: {}", String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "{cmd:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(())
 }
@@ -194,22 +236,34 @@ fn sha256_hex(file: &Path) -> Result<String> {
     use sha2::{Digest as _, Sha256};
     use std::io::Read as _;
     let mut hasher = Sha256::new();
-    let mut reader = std::fs::File::open(file).with_context(|| format!("opening {}", file.display()))?;
+    let mut reader =
+        std::fs::File::open(file).with_context(|| format!("opening {}", file.display()))?;
     let mut buf = vec![0u8; 64 * 1024];
     loop {
-        let n = reader.read(&mut buf).with_context(|| format!("reading {}", file.display()))?;
+        let n = reader
+            .read(&mut buf)
+            .with_context(|| format!("reading {}", file.display()))?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 /// Numeric dotted comparison; pre-release suffixes are ignored.
 fn is_newer(candidate: &str, current: &str) -> bool {
     let parts = |v: &str| -> Vec<u64> {
-        v.split(['-', '+']).next().unwrap_or("").split('.').map(|p| p.parse().unwrap_or(0)).collect()
+        v.split(['-', '+'])
+            .next()
+            .unwrap_or("")
+            .split('.')
+            .map(|p| p.parse().unwrap_or(0))
+            .collect()
     };
     parts(candidate) > parts(current)
 }
@@ -232,6 +286,9 @@ mod tests {
         std::fs::write(&file, b"abc").unwrap();
         let hex = sha256_hex(&file).unwrap();
         let _ = std::fs::remove_file(&file);
-        assert_eq!(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            hex,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

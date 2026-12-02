@@ -11,7 +11,10 @@ impl Vdf {
     /// Child by key, case-insensitive (Steam is inconsistent about case).
     pub fn get(&self, key: &str) -> Option<&Vdf> {
         match self {
-            Vdf::Map(items) => items.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v),
+            Vdf::Map(items) => items
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                .map(|(_, v)| v),
             Vdf::Str(_) => None,
         }
     }
@@ -143,8 +146,14 @@ mod tests {
         );
         let libs = v.get("libraryfolders").unwrap();
         assert_eq!(libs.entries().len(), 2);
-        assert_eq!(libs.get("0").unwrap().str("path"), Some(r"C:\Program Files (x86)\Steam"));
+        assert_eq!(
+            libs.get("0").unwrap().str("path"),
+            Some(r"C:\Program Files (x86)\Steam")
+        );
         assert_eq!(libs.get("1").unwrap().str("PATH"), Some(r"D:\SteamLibrary"));
-        assert_eq!(libs.get("0").unwrap().get("apps").unwrap().str("228980"), Some("123"));
+        assert_eq!(
+            libs.get("0").unwrap().get("apps").unwrap().str("228980"),
+            Some("123")
+        );
     }
 }

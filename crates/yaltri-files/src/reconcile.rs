@@ -25,7 +25,11 @@ pub enum Parent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Edit {
     AddRoot(PathBuf),
-    Add { parent: Parent, name: String, is_dir: bool },
+    Add {
+        parent: Parent,
+        name: String,
+        is_dir: bool,
+    },
     Delete(EntryId),
 }
 
@@ -50,7 +54,10 @@ impl Children {
 
     fn of(&self, parent: EntryId) -> impl Iterator<Item = EntryId> + '_ {
         let start = self.0.partition_point(|(p, _)| *p < parent);
-        self.0[start..].iter().take_while(move |(p, _)| *p == parent).map(|(_, c)| *c)
+        self.0[start..]
+            .iter()
+            .take_while(move |(p, _)| *p == parent)
+            .map(|(_, c)| *c)
     }
 }
 
@@ -86,8 +93,10 @@ pub fn diff(index: &FileIndex, scope: &Scope, control: &ScanControl) -> Option<V
     let children = Children::build(index);
     let mut edits = Vec::new();
 
-    let mut existing_roots: Vec<(PathBuf, EntryId)> =
-        index.roots().map(|id| (index.path_of(id).unwrap_or_default(), id)).collect();
+    let mut existing_roots: Vec<(PathBuf, EntryId)> = index
+        .roots()
+        .map(|id| (index.path_of(id).unwrap_or_default(), id))
+        .collect();
 
     for root in &scope.roots {
         if !root.is_dir() {
@@ -121,7 +130,10 @@ fn diff_tree<'a>(
 ) -> bool {
     // stack[d] is the open directory at depth d (0 = root).
     let mut stack: Vec<Open<'a>> = vec![Open::new(root, index, children, edits)];
-    for (n, entry) in walker(dir, scope, Speed::Background).into_iter().enumerate() {
+    for (n, entry) in walker(dir, scope, Speed::Background)
+        .into_iter()
+        .enumerate()
+    {
         if n % 4096 == 0 && control.cancel.load(Ordering::Relaxed) {
             return false;
         }
@@ -151,7 +163,11 @@ fn diff_tree<'a>(
         let node = match kept {
             Some(id) => Parent::Existing(id),
             None => {
-                edits.push(Edit::Add { parent: parent.node, name: name.into_owned(), is_dir });
+                edits.push(Edit::Add {
+                    parent: parent.node,
+                    name: name.into_owned(),
+                    is_dir,
+                });
                 Parent::New(edits.len() - 1)
             }
         };
@@ -172,7 +188,11 @@ pub fn apply(index: &mut FileIndex, edits: Vec<Edit>) {
     for (i, edit) in edits.into_iter().enumerate() {
         match edit {
             Edit::AddRoot(path) => created[i] = index.add_root(&path),
-            Edit::Add { parent, name, is_dir } => {
+            Edit::Add {
+                parent,
+                name,
+                is_dir,
+            } => {
                 let parent = match parent {
                     Parent::Existing(id) => id,
                     Parent::New(j) => created[j],
@@ -192,7 +212,8 @@ mod tests {
     use std::fs;
 
     fn tree(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("yaltri-reconcile-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("yaltri-reconcile-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("a/b")).unwrap();
         fs::create_dir_all(root.join("keep/deep")).unwrap();
@@ -205,11 +226,15 @@ mod tests {
 
     /// Every live path in the index.
     fn paths(index: &FileIndex) -> BTreeSet<PathBuf> {
-        (0..index.entries.len() as EntryId).filter_map(|i| index.path_of(i)).collect()
+        (0..index.entries.len() as EntryId)
+            .filter_map(|i| index.path_of(i))
+            .collect()
     }
 
     fn id_of(index: &FileIndex, path: &Path) -> EntryId {
-        (0..index.entries.len() as EntryId).find(|&i| index.path_of(i).as_deref() == Some(path)).unwrap()
+        (0..index.entries.len() as EntryId)
+            .find(|&i| index.path_of(i).as_deref() == Some(path))
+            .unwrap()
     }
 
     #[test]
@@ -232,7 +257,11 @@ mod tests {
         apply(&mut index, edits);
 
         assert_eq!(paths(&index), paths(&full_scan(&scope, &control)));
-        assert_eq!(id_of(&index, &stay), stay_id, "unchanged entries keep their ids");
+        assert_eq!(
+            id_of(&index, &stay),
+            stay_id,
+            "unchanged entries keep their ids"
+        );
         assert_eq!(index.search("fresh", 5, &|_| 0).len(), 1);
         fs::remove_dir_all(root).unwrap();
     }

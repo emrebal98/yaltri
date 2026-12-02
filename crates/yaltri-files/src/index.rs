@@ -72,7 +72,11 @@ impl Arena {
     /// Appends `bytes` followed by a `\0` and returns its offset.
     fn push(&mut self, bytes: &[u8]) -> u32 {
         let needed = bytes.len() + 1;
-        if self.chunks.last().is_none_or(|c| c.len() + needed > CHUNK_SIZE) {
+        if self
+            .chunks
+            .last()
+            .is_none_or(|c| c.len() + needed > CHUNK_SIZE)
+        {
             self.chunks.push(Vec::with_capacity(CHUNK_SIZE));
         }
         let index = self.chunks.len() - 1;
@@ -96,7 +100,10 @@ impl Arena {
 
     /// `(base offset, bytes)` per chunk.
     fn chunks(&self) -> impl Iterator<Item = (usize, &[u8])> {
-        self.chunks.iter().enumerate().map(|(i, c)| (i << CHUNK_BITS, c.as_slice()))
+        self.chunks
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i << CHUNK_BITS, c.as_slice()))
     }
 
     pub(crate) fn capacity(&self) -> usize {
@@ -124,13 +131,30 @@ fn is_noise_dir(name: &str, parent_is_root: bool) -> bool {
         return true;
     }
     let lower = name.to_ascii_lowercase();
-    if matches!(lower.as_str(), "appdata" | "programdata" | "cache" | "caches" | "temp" | "tmp" | "__pycache__") {
+    if matches!(
+        lower.as_str(),
+        "appdata" | "programdata" | "cache" | "caches" | "temp" | "tmp" | "__pycache__"
+    ) {
         return true;
     }
     // Linux system trees directly under `/`.
     parent_is_root
         && cfg!(not(windows))
-        && matches!(lower.as_str(), "usr" | "lib" | "lib32" | "lib64" | "libx32" | "var" | "etc" | "boot" | "opt" | "srv" | "sbin" | "bin")
+        && matches!(
+            lower.as_str(),
+            "usr"
+                | "lib"
+                | "lib32"
+                | "lib64"
+                | "libx32"
+                | "var"
+                | "etc"
+                | "boot"
+                | "opt"
+                | "srv"
+                | "sbin"
+                | "bin"
+        )
 }
 
 #[derive(Clone, Debug, Default)]
@@ -175,9 +199,20 @@ impl FileIndex {
         Self::default()
     }
 
-    pub(crate) fn from_parts(lower: Arena, originals: Arena, cased: Vec<(EntryId, u32)>, entries: Vec<Entry>) -> Self {
+    pub(crate) fn from_parts(
+        lower: Arena,
+        originals: Arena,
+        cased: Vec<(EntryId, u32)>,
+        entries: Vec<Entry>,
+    ) -> Self {
         let deleted = entries.iter().filter(|e| e.is_deleted()).count();
-        Self { lower, originals, cased, entries, deleted }
+        Self {
+            lower,
+            originals,
+            cased,
+            entries,
+            deleted,
+        }
     }
 
     /// Live (not deleted) entries.
@@ -191,7 +226,11 @@ impl FileIndex {
 
     /// Fraction of entries that are tombstones; a full rebuild compacts them.
     pub fn garbage_ratio(&self) -> f32 {
-        if self.entries.is_empty() { 0.0 } else { self.deleted as f32 / self.entries.len() as f32 }
+        if self.entries.is_empty() {
+            0.0
+        } else {
+            self.deleted as f32 / self.entries.len() as f32
+        }
     }
 
     /// Approximate heap usage in bytes.
@@ -215,7 +254,12 @@ impl FileIndex {
             grow(&mut self.cased, 1);
             self.cased.push((id, self.originals.push(name.as_bytes())));
         }
-        self.entries.push(Entry { name_off, parent, name_len: name.len() as u16, flags });
+        self.entries.push(Entry {
+            name_off,
+            parent,
+            name_len: name.len() as u16,
+            flags,
+        });
         id
     }
 
@@ -263,7 +307,9 @@ impl FileIndex {
 
     fn lower_name(&self, id: EntryId) -> &[u8] {
         let e = &self.entries[id as usize];
-        self.lower.get(e.name_off, e.name_len as usize).unwrap_or_default()
+        self.lower
+            .get(e.name_off, e.name_len as usize)
+            .unwrap_or_default()
     }
 
     pub fn mark_deleted(&mut self, id: EntryId) {
@@ -276,7 +322,11 @@ impl FileIndex {
 
     pub fn set_dir(&mut self, id: EntryId, is_dir: bool) {
         let e = &mut self.entries[id as usize];
-        if is_dir { e.flags |= FLAG_DIR } else { e.flags &= !FLAG_DIR }
+        if is_dir {
+            e.flags |= FLAG_DIR
+        } else {
+            e.flags &= !FLAG_DIR
+        }
     }
 
     /// Full path, or `None` if the entry or any ancestor was deleted.
@@ -311,7 +361,9 @@ impl FileIndex {
 
     /// Entry whose name starts at `offset` in the arena, or that contains it.
     fn entry_at_offset(&self, offset: usize) -> EntryId {
-        let idx = self.entries.partition_point(|e| e.name_off as usize <= offset);
+        let idx = self
+            .entries
+            .partition_point(|e| e.name_off as usize <= offset);
         (idx - 1) as EntryId
     }
 
@@ -327,12 +379,18 @@ impl FileIndex {
         // Scan with the longest term: fewest candidates.
         terms.sort_by_key(|t| std::cmp::Reverse(t.len()));
         let first = terms[0].as_bytes();
-        let rest: Vec<memmem::Finder<'_>> = terms[1..].iter().map(|t| memmem::Finder::new(t.as_bytes())).collect();
+        let rest: Vec<memmem::Finder<'_>> = terms[1..]
+            .iter()
+            .map(|t| memmem::Finder::new(t.as_bytes()))
+            .collect();
 
         let mut scored: Vec<(u32, EntryId)> = Vec::new();
         let mut last: Option<EntryId> = None;
         let finder = memmem::Finder::new(first);
-        let offsets = self.lower.chunks().flat_map(|(base, chunk)| finder.find_iter(chunk).map(move |m| base + m));
+        let offsets = self
+            .lower
+            .chunks()
+            .flat_map(|(base, chunk)| finder.find_iter(chunk).map(move |m| base + m));
         for offset in offsets {
             let id = self.entry_at_offset(offset);
             if last == Some(id) {
@@ -366,7 +424,12 @@ impl FileIndex {
                 let path = self.path_of(id)?;
                 let depth = path.components().count() as u32;
                 let score = score.saturating_sub(depth.saturating_sub(2) * 4) + boost(&path);
-                Some(Hit { id, is_dir: self.entries[id as usize].is_dir(), path, score })
+                Some(Hit {
+                    id,
+                    is_dir: self.entries[id as usize].is_dir(),
+                    path,
+                    score,
+                })
             })
             .collect();
         hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.cmp(&b.path)));
@@ -377,7 +440,11 @@ impl FileIndex {
 
 /// 100..=500 based on where and how well `term` matched inside `name`.
 fn name_score(name: &[u8], term: &[u8], at: usize, is_dir: bool) -> u32 {
-    let stem_len = name.iter().rposition(|&b| b == b'.').filter(|&p| p > 0).unwrap_or(name.len());
+    let stem_len = name
+        .iter()
+        .rposition(|&b| b == b'.')
+        .filter(|&p| p > 0)
+        .unwrap_or(name.len());
     let mut score = 100;
     if name == term || &name[..stem_len] == term {
         score += 300;
@@ -417,7 +484,9 @@ mod tests {
     }
 
     fn names(hits: &[Hit]) -> Vec<String> {
-        hits.iter().map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned()).collect()
+        hits.iter()
+            .map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[test]
@@ -432,14 +501,20 @@ mod tests {
     #[test]
     fn case_insensitive_including_turkish() {
         let idx = sample();
-        assert_eq!(names(&idx.search("REPORT", 10, &no_boost)), ["Report Final.docx"]);
+        assert_eq!(
+            names(&idx.search("REPORT", 10, &no_boost)),
+            ["Report Final.docx"]
+        );
         assert_eq!(names(&idx.search("şark", 10, &no_boost)), ["Şarkılar"]);
     }
 
     #[test]
     fn all_terms_must_match() {
         let idx = sample();
-        assert_eq!(names(&idx.search("final report", 10, &no_boost)), ["Report Final.docx"]);
+        assert_eq!(
+            names(&idx.search("final report", 10, &no_boost)),
+            ["Report Final.docx"]
+        );
         assert!(idx.search("final zzz", 10, &no_boost).is_empty());
     }
 
@@ -457,7 +532,9 @@ mod tests {
     #[test]
     fn deleted_entries_and_their_children_disappear() {
         let mut idx = sample();
-        let projects = (0..idx.entries.len() as u32).find(|&i| idx.name(i) == "projects").unwrap();
+        let projects = (0..idx.entries.len() as u32)
+            .find(|&i| idx.name(i) == "projects")
+            .unwrap();
         idx.mark_deleted(projects);
         assert!(idx.search("cargo", 10, &no_boost).is_empty());
         assert_eq!(idx.len(), 8);
@@ -500,7 +577,11 @@ mod tests {
         idx.push(root, "one-more.txt", false);
         // At most: last chunk of each arena refilled + 12.5% entry growth.
         let limit = before + 2 * CHUNK_SIZE + idx.entries.len() * size_of::<Entry>() / 8 + 4096;
-        assert!(idx.memory_bytes() <= limit, "{before} -> {}", idx.memory_bytes());
+        assert!(
+            idx.memory_bytes() <= limit,
+            "{before} -> {}",
+            idx.memory_bytes()
+        );
         assert!(idx.lower.chunks.iter().all(|c| c.capacity() <= CHUNK_SIZE));
         assert_eq!(idx.search("some-file-name-599999", 1, &no_boost).len(), 1);
     }

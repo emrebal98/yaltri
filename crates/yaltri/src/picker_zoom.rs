@@ -45,7 +45,9 @@ impl Capture {
         let mut pixels = Vec::with_capacity(BASE * BASE);
         for y in 0..BASE as i32 {
             for x in 0..BASE as i32 {
-                let [r, g, b] = shot.pixel(cx - half + x, cy - half + y).unwrap_or([0, 0, 0]);
+                let [r, g, b] = shot
+                    .pixel(cx - half + x, cy - half + y)
+                    .unwrap_or([0, 0, 0]);
                 pixels.push(Rgb::new(r, g, b));
             }
         }
@@ -63,7 +65,10 @@ pub fn cell_at(x: f32, y: f32, side: f32) -> Option<(usize, usize)> {
         return None;
     }
     let cell = side / BASE as f32;
-    Some((((x / cell) as usize).min(BASE - 1), ((y / cell) as usize).min(BASE - 1)))
+    Some((
+        ((x / cell) as usize).min(BASE - 1),
+        ((y / cell) as usize).min(BASE - 1),
+    ))
 }
 
 /// BGRA image of the patch at `physical_side` pixels, nearest-neighbor.
@@ -106,21 +111,38 @@ pub struct Outline {
 
 /// What to draw over the magnified image for a pointer at `pointer`
 /// (square-relative logical px). `None` below 4x or outside the square.
-pub fn pointer_overlay(capture: &Capture, level: usize, pointer: (f32, f32)) -> Option<(Outline, Vec<GridPixel>)> {
+pub fn pointer_overlay(
+    capture: &Capture,
+    level: usize,
+    pointer: (f32, f32),
+) -> Option<(Outline, Vec<GridPixel>)> {
     let factor = factor(level);
     let side = BASE as f32 * factor;
-    if factor < OVERLAY_MIN_FACTOR || pointer.0 < 0. || pointer.1 < 0. || pointer.0 >= side || pointer.1 >= side {
+    if factor < OVERLAY_MIN_FACTOR
+        || pointer.0 < 0.
+        || pointer.1 < 0.
+        || pointer.0 >= side
+        || pointer.1 >= side
+    {
         return None;
     }
     let square = factor as i32; // cell size in px
     let near_white = |x: i32, y: i32| {
-        let c = capture.at((x / square).clamp(0, BASE as i32 - 1) as usize, (y / square).clamp(0, BASE as i32 - 1) as usize);
+        let c = capture.at(
+            (x / square).clamp(0, BASE as i32 - 1) as usize,
+            (y / square).clamp(0, BASE as i32 - 1) as usize,
+        );
         c.r > 204 && c.g > 204 && c.b > 204
     };
     let (mx, my) = (pointer.0 as i32, pointer.1 as i32);
     // Shader: topLeftRectangle = mouse - mouse % squareSize - 1.
     let (tx, ty) = (mx - mx % square - 1, my - my % square - 1);
-    let outline = Outline { x: tx, y: ty, side: square + 3, white: !near_white(mx, my) };
+    let outline = Outline {
+        x: tx,
+        y: ty,
+        side: square + 3,
+        white: !near_white(mx, my),
+    };
 
     // The ring between the outline and the cell keeps the image as is.
     let in_inner_ring = |x: i32, y: i32| {
@@ -149,7 +171,12 @@ pub fn pointer_overlay(capture: &Capture, level: usize, pointer: (f32, f32)) -> 
             if d > radius {
                 continue;
             }
-            grid.push(GridPixel { x, y, white: !near_white(x, y), strength: 1. - d / radius });
+            grid.push(GridPixel {
+                x,
+                y,
+                white: !near_white(x, y),
+                strength: 1. - d / radius,
+            });
         }
     }
     Some((outline, grid))
@@ -159,7 +186,11 @@ pub fn pointer_overlay(capture: &Capture, level: usize, pointer: (f32, f32)) -> 
 /// growing, quadratic ease-in when shrinking (as PowerToys does).
 pub fn eased(from: f32, to: f32, t: f32) -> f32 {
     let t = t.clamp(0., 1.);
-    let k = if to >= from { (t * std::f32::consts::FRAC_PI_2).sin() } else { t * t };
+    let k = if to >= from {
+        (t * std::f32::consts::FRAC_PI_2).sin()
+    } else {
+        t * t
+    };
     from + (to - from) * k
 }
 
@@ -175,12 +206,21 @@ mod tests {
                 bgra.extend_from_slice(&[0, y as u8, x as u8, 255]);
             }
         }
-        Screenshot { x: 0, y: 0, width: 200, height: 200, bgra }
+        Screenshot {
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 200,
+            bgra,
+        }
     }
 
     #[test]
     fn levels_match_powertoys() {
-        assert_eq!([side(1), side(2), side(3), side(4)], [50., 100., 200., 400.]);
+        assert_eq!(
+            [side(1), side(2), side(3), side(4)],
+            [50., 100., 200., 400.]
+        );
     }
 
     #[test]
@@ -222,7 +262,10 @@ mod tests {
         assert!(pointer_overlay(&c, 2, (20., 20.)).is_none());
         assert!(pointer_overlay(&c, 3, (20., 20.)).is_some());
         assert!(pointer_overlay(&c, 4, (20., 20.)).is_some());
-        assert!(pointer_overlay(&c, 4, (400., 20.)).is_none(), "outside the square");
+        assert!(
+            pointer_overlay(&c, 4, (400., 20.)).is_none(),
+            "outside the square"
+        );
     }
 
     #[test]
@@ -242,23 +285,32 @@ mod tests {
         let radius = 0.04 * 400.; // 16 px
         assert!(!grid.is_empty());
         for g in &grid {
-            let d = (((g.x as f32 - pointer.0).powi(2)) + ((g.y as f32 - pointer.1).powi(2))).sqrt();
+            let d =
+                (((g.x as f32 - pointer.0).powi(2)) + ((g.y as f32 - pointer.1).powi(2))).sqrt();
             assert!(d <= radius + 0.01, "{g:?} outside radius");
             assert!(g.x % 8 == 0 || g.y % 8 == 0, "{g:?} not on a grid line");
         }
         // The outline and the ring inside it stay free of grid lines.
         let (outline, _) = pointer_overlay(&c, 4, pointer).unwrap();
         let inside = |g: &GridPixel| {
-            (outline.x..outline.x + outline.side).contains(&g.x) && (outline.y..outline.y + outline.side).contains(&g.y)
+            (outline.x..outline.x + outline.side).contains(&g.x)
+                && (outline.y..outline.y + outline.side).contains(&g.y)
         };
-        assert!(grid.iter().all(|g| !inside(g)), "grid inside the outline box");
+        assert!(
+            grid.iter().all(|g| !inside(g)),
+            "grid inside the outline box"
+        );
         // Fades out: strength drops with distance.
         let near = grid.iter().map(|g| g.strength).fold(0., f32::max);
         let far = grid.iter().map(|g| g.strength).fold(1., f32::min);
         assert!(near > far);
         // Level 3: half the radius.
         let (_, small) = pointer_overlay(&c, 3, (102., 98.)).unwrap();
-        assert!(small.iter().all(|g| ((g.x - 102).pow(2) + (g.y - 98).pow(2)) as f32 <= 64.01));
+        assert!(
+            small
+                .iter()
+                .all(|g| ((g.x - 102).pow(2) + (g.y - 98).pow(2)) as f32 <= 64.01)
+        );
     }
 
     #[test]

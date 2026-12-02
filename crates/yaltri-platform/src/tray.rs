@@ -47,7 +47,9 @@ mod imp {
     use super::*;
     use anyhow::Context;
     use tray_icon::menu::{IconMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+    use tray_icon::{
+        Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    };
 
     pub struct Tray {
         icon: TrayIcon,
@@ -64,7 +66,8 @@ mod imp {
 
     fn tray_icon(light_taskbar: bool) -> Result<Icon> {
         let size = tray_icon_size();
-        Icon::from_rgba(crate::icon::tray_rgba(size, light_taskbar), size, size).context("building tray icon")
+        Icon::from_rgba(crate::icon::tray_rgba(size, light_taskbar), size, size)
+            .context("building tray icon")
     }
 
     impl Tray {
@@ -77,10 +80,18 @@ mod imp {
                 }
             }));
             TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-                if let TrayIconEvent::Click { id, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } =
-                    event
+                if let TrayIconEvent::Click {
+                    id,
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = event
                 {
-                    let tool = if id.0.starts_with(BATTERY_ID) { ToolId::Battery } else { ToolId::Launcher };
+                    let tool = if id.0.starts_with(BATTERY_ID) {
+                        ToolId::Battery
+                    } else {
+                        ToolId::Launcher
+                    };
                     let _ = tx.unbounded_send(Command::Toggle(tool));
                 }
             }));
@@ -94,7 +105,10 @@ mod imp {
                 .with_menu_on_left_click(false)
                 .build()
                 .context("creating tray icon")?;
-            Ok(Self { icon, light_taskbar })
+            Ok(Self {
+                icon,
+                light_taskbar,
+            })
         }
 
         pub fn set_menu(&mut self, menu: Vec<Option<MenuEntry>>) -> Result<()> {
@@ -146,7 +160,12 @@ mod imp {
                 .build()
                 .context("creating battery tray icon")?;
             icon.set_visible(false)?;
-            Ok(Self { icon, badge, light_taskbar, visible: false })
+            Ok(Self {
+                icon,
+                badge,
+                light_taskbar,
+                visible: false,
+            })
         }
 
         pub fn set(&mut self, badge: BatteryBadge) -> Result<()> {
@@ -156,7 +175,8 @@ mod imp {
             if badge.tooltip != self.badge.tooltip {
                 self.icon.set_tooltip(Some(&badge.tooltip))?;
             }
-            self.icon.set_icon(Some(battery_icon(&badge, self.light_taskbar)?))?;
+            self.icon
+                .set_icon(Some(battery_icon(&badge, self.light_taskbar)?))?;
             self.badge = badge;
             Ok(())
         }
@@ -172,7 +192,8 @@ mod imp {
         pub fn refresh_theme(&mut self) -> Result<()> {
             let light = crate::icon::taskbar_is_light();
             if light != self.light_taskbar {
-                self.icon.set_icon(Some(battery_icon(&self.badge, light)?))?;
+                self.icon
+                    .set_icon(Some(battery_icon(&self.badge, light)?))?;
                 self.light_taskbar = light;
             }
             Ok(())
@@ -194,7 +215,8 @@ mod imp {
                 return;
             }
             if let Some(f) = GetProcAddress(lib, 135usize as *const u8) {
-                let set_preferred_app_mode: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(f);
+                let set_preferred_app_mode: unsafe extern "system" fn(i32) -> i32 =
+                    std::mem::transmute(f);
                 set_preferred_app_mode(1);
             }
             if let Some(f) = GetProcAddress(lib, 136usize as *const u8) {
@@ -207,7 +229,11 @@ mod imp {
     fn build_menu(entries: &[Option<MenuEntry>]) -> Result<Menu> {
         follow_system_menu_theme();
         // Native menus follow the apps theme.
-        let ink = if crate::icon::apps_use_light_theme() { "#17181B" } else { "#ECEDEF" };
+        let ink = if crate::icon::apps_use_light_theme() {
+            "#17181B"
+        } else {
+            "#ECEDEF"
+        };
         let menu = Menu::new();
         for entry in entries {
             let Some(e) = entry else {
@@ -224,9 +250,13 @@ mod imp {
                 .and_then(|svg| crate::icon::svg_rgba(svg, 16, Some(ink)))
                 .and_then(|rgba| tray_icon::menu::Icon::from_rgba(rgba, 16, 16).ok());
             match icon {
-                Some(icon) => {
-                    menu.append(&IconMenuItem::with_id(e.command.to_string(), text, true, Some(icon), None))?
-                }
+                Some(icon) => menu.append(&IconMenuItem::with_id(
+                    e.command.to_string(),
+                    text,
+                    true,
+                    Some(icon),
+                    None,
+                ))?,
                 None => menu.append(&MenuItem::with_id(e.command.to_string(), text, true, None))?,
             }
         }
@@ -277,8 +307,15 @@ mod imp {
             use ksni::menu::StandardItem;
             let gnome = is_gnome();
             // Shell menus follow the panel, which we assume dark.
-            let ink = if crate::icon::taskbar_is_light() { "#17181B" } else { "#ECEDEF" };
-            let face = self.font.as_ref().and_then(|(data, px)| Some((ttf_parser::Face::parse(data, 0).ok()?, *px)));
+            let ink = if crate::icon::taskbar_is_light() {
+                "#17181B"
+            } else {
+                "#ECEDEF"
+            };
+            let face = self
+                .font
+                .as_ref()
+                .and_then(|(data, px)| Some((ttf_parser::Face::parse(data, 0).ok()?, *px)));
             let with_shortcut: Vec<&str> = self
                 .menu
                 .iter()
@@ -286,7 +323,9 @@ mod imp {
                 .filter(|e| e.shortcut.as_deref().is_some_and(|s| !s.is_empty()))
                 .map(|e| e.label.as_str())
                 .collect();
-            let pads = shortcut_pads(&with_shortcut, |text| face.as_ref().and_then(|(f, px)| text_width(f, *px, text)));
+            let pads = shortcut_pads(&with_shortcut, |text| {
+                face.as_ref().and_then(|(f, px)| text_width(f, *px, text))
+            });
             self.menu
                 .iter()
                 .map(|entry| match entry {
@@ -297,7 +336,10 @@ mod imp {
                         StandardItem {
                             label: match (gnome, shortcut) {
                                 (true, Some(s)) => {
-                                    let pad = with_shortcut.iter().position(|l| *l == e.label).map_or(MIN_GAP, |i| pads[i]);
+                                    let pad = with_shortcut
+                                        .iter()
+                                        .position(|l| *l == e.label)
+                                        .map_or(MIN_GAP, |i| pads[i]);
                                     format!("{}{}{s}", e.label, " ".repeat(pad))
                                 }
                                 _ => e.label.clone(),
@@ -355,10 +397,17 @@ mod imp {
         }
         fn status(&self) -> ksni::Status {
             // Panels hide passive items.
-            if self.visible { ksni::Status::Active } else { ksni::Status::Passive }
+            if self.visible {
+                ksni::Status::Active
+            } else {
+                ksni::Status::Passive
+            }
         }
         fn tool_tip(&self) -> ksni::ToolTip {
-            ksni::ToolTip { title: self.badge.tooltip.clone(), ..Default::default() }
+            ksni::ToolTip {
+                title: self.badge.tooltip.clone(),
+                ..Default::default()
+            }
         }
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             // Panels are assumed dark.
@@ -367,7 +416,11 @@ mod imp {
                 .map(|size| ksni::Icon {
                     width: size as i32,
                     height: size as i32,
-                    data: crate::icon::argb(crate::battery_icon::rgba(&self.badge.gauge, size, false)),
+                    data: crate::icon::argb(crate::battery_icon::rgba(
+                        &self.badge.gauge,
+                        size,
+                        false,
+                    )),
                 })
                 .collect()
         }
@@ -377,7 +430,12 @@ mod imp {
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
             vec![
-                StandardItem { label: self.badge.tooltip.clone(), enabled: false, ..Default::default() }.into(),
+                StandardItem {
+                    label: self.badge.tooltip.clone(),
+                    enabled: false,
+                    ..Default::default()
+                }
+                .into(),
                 ksni::MenuItem::Separator,
                 StandardItem {
                     label: self.badge.open_label.clone(),
@@ -395,10 +453,19 @@ mod imp {
         /// Starts hidden.
         pub fn spawn(tx: CommandSender, kind: DeviceKind, badge: BatteryBadge) -> Result<Self> {
             let id = format!("{BATTERY_ID}{}", kind.as_str());
-            let handle = BatterySni { tx, id, badge: badge.clone(), visible: false }
-                .spawn()
-                .context("starting battery tray icon")?;
-            Ok(Self { handle, badge, visible: false })
+            let handle = BatterySni {
+                tx,
+                id,
+                badge: badge.clone(),
+                visible: false,
+            }
+            .spawn()
+            .context("starting battery tray icon")?;
+            Ok(Self {
+                handle,
+                badge,
+                visible: false,
+            })
         }
 
         pub fn set_visible(&mut self, visible: bool) -> Result<()> {
@@ -423,7 +490,8 @@ mod imp {
     }
 
     fn is_gnome() -> bool {
-        std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("gnome")))
+        std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("gnome")))
     }
 
     /// Spaces between the longest label and its shortcut.
@@ -434,16 +502,25 @@ mod imp {
     /// wide there, so we pad with spaces: measured in the shell font when
     /// `width` can (off by at most half a space), else guessed as two
     /// spaces per letter.
-    pub(super) fn shortcut_pads(labels: &[&str], width: impl Fn(&str) -> Option<f32>) -> Vec<usize> {
+    pub(super) fn shortcut_pads(
+        labels: &[&str],
+        width: impl Fn(&str) -> Option<f32>,
+    ) -> Vec<usize> {
         let measured: Option<Vec<f32>> = labels.iter().map(|l| width(l)).collect();
         match (measured, width(" ")) {
             (Some(widths), Some(space)) if space > 0. => {
                 let target = widths.iter().copied().fold(0., f32::max);
-                widths.iter().map(|w| MIN_GAP + ((target - w) / space).round() as usize).collect()
+                widths
+                    .iter()
+                    .map(|w| MIN_GAP + ((target - w) / space).round() as usize)
+                    .collect()
             }
             _ => {
                 let longest = labels.iter().map(|l| l.chars().count()).max().unwrap_or(0);
-                labels.iter().map(|l| MIN_GAP + 2 * (longest - l.chars().count())).collect()
+                labels
+                    .iter()
+                    .map(|l| MIN_GAP + 2 * (longest - l.chars().count()))
+                    .collect()
             }
         }
     }
@@ -464,9 +541,14 @@ mod imp {
 
     impl Tray {
         pub fn spawn(tx: CommandSender, menu: Vec<Option<MenuEntry>>) -> Result<Self> {
-            let font = if is_gnome() { crate::desktop_font::file().map(|f| (f, crate::desktop_font::size_px())) } else { None };
-            let handle =
-                SniTray { tx, menu, font }.spawn().context("starting tray (GNOME needs the AppIndicator extension)")?;
+            let font = if is_gnome() {
+                crate::desktop_font::file().map(|f| (f, crate::desktop_font::size_px()))
+            } else {
+                None
+            };
+            let handle = SniTray { tx, menu, font }
+                .spawn()
+                .context("starting tray (GNOME needs the AppIndicator extension)")?;
             Ok(Self { handle })
         }
 
@@ -488,8 +570,18 @@ mod tests {
     #[test]
     fn measured_labels_pad_to_the_widest() {
         // Space 2 units wide; labels 10 and 16 units.
-        let width = |t: &str| Some(match t { " " => 2., "Search" => 10., "Color picker" => 16., _ => 0. });
-        assert_eq!(shortcut_pads(&["Search", "Color picker"], width), [MIN_GAP + 3, MIN_GAP]);
+        let width = |t: &str| {
+            Some(match t {
+                " " => 2.,
+                "Search" => 10.,
+                "Color picker" => 16.,
+                _ => 0.,
+            })
+        };
+        assert_eq!(
+            shortcut_pads(&["Search", "Color picker"], width),
+            [MIN_GAP + 3, MIN_GAP]
+        );
     }
 
     /// Ubuntu 11 at 96 dpi, as GNOME Shell drew it: "Search" + 15 spaces
@@ -497,20 +589,31 @@ mod tests {
     /// pad "Search" to 93 px instead.
     #[test]
     fn ubuntu_font_pads_to_within_half_a_space() {
-        let Ok(data) = std::fs::read("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf") else { return };
+        let Ok(data) = std::fs::read("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf") else {
+            return;
+        };
         let face = ttf_parser::Face::parse(&data, 0).unwrap();
         let px = Some(11. * 96. / 72.);
         let width = |t: &str| text_width(&face, px, t);
         let labels = ["Search", "Color picker"];
         let pads = shortcut_pads(&labels, width);
         let space = width(" ").unwrap();
-        let ends: Vec<f32> = labels.iter().zip(&pads).map(|(l, n)| width(l).unwrap() + *n as f32 * space).collect();
-        assert!((ends[0] - ends[1]).abs() <= space / 2., "shortcuts start at {ends:?}");
+        let ends: Vec<f32> = labels
+            .iter()
+            .zip(&pads)
+            .map(|(l, n)| width(l).unwrap() + *n as f32 * space)
+            .collect();
+        assert!(
+            (ends[0] - ends[1]).abs() <= space / 2.,
+            "shortcuts start at {ends:?}"
+        );
     }
 
     #[test]
     fn unmeasurable_labels_fall_back_to_letter_count() {
-        assert_eq!(shortcut_pads(&["Ab", "Abcd"], |_| None), [MIN_GAP + 4, MIN_GAP]);
+        assert_eq!(
+            shortcut_pads(&["Ab", "Abcd"], |_| None),
+            [MIN_GAP + 4, MIN_GAP]
+        );
     }
 }
-

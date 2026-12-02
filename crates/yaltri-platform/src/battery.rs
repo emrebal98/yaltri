@@ -42,7 +42,12 @@ pub enum DeviceKind {
 impl DeviceKind {
     /// In the order their tray icons are made; new kinds go at the end so
     /// existing icons keep their number (see `tray::BatteryIcon`).
-    pub const ALL: [DeviceKind; 4] = [DeviceKind::Mouse, DeviceKind::Earbuds, DeviceKind::Headset, DeviceKind::Keyboard];
+    pub const ALL: [DeviceKind; 4] = [
+        DeviceKind::Mouse,
+        DeviceKind::Earbuds,
+        DeviceKind::Headset,
+        DeviceKind::Keyboard,
+    ];
 
     /// Stable machine name (tray icon ids).
     pub fn as_str(self) -> &'static str {
@@ -159,7 +164,9 @@ const TIMEOUT: Duration = Duration::from_millis(500);
 /// Logitech (Windows), then what the system knows. Devices that fail to
 /// answer are logged and skipped.
 pub fn read_all() -> Vec<Reading> {
-    let api = HidApi::new().inspect_err(|e| tracing::warn!("listing HID devices failed: {e}")).ok();
+    let api = HidApi::new()
+        .inspect_err(|e| tracing::warn!("listing HID devices failed: {e}"))
+        .ok();
     let mut readings = Vec::new();
     let mut add = |found: Vec<Reading>| {
         for reading in found {
@@ -189,7 +196,11 @@ static LAST_SEEN: Mutex<Vec<((u16, u16), Reading)>> = Mutex::new(Vec::new());
 /// What to show for a dongle given its answer: the reading, or for a mouse
 /// that sleeps (or misses an answer) the last one it gave while its dongle
 /// is still plugged in. `last` keeps one reading per dongle.
-fn remember(last: &mut Vec<((u16, u16), Reading)>, id: (u16, u16), answer: Option<Reading>) -> Option<Reading> {
+fn remember(
+    last: &mut Vec<((u16, u16), Reading)>,
+    id: (u16, u16),
+    answer: Option<Reading>,
+) -> Option<Reading> {
     match answer {
         Some(reading) => {
             last.retain(|(i, _)| *i != id);
@@ -208,7 +219,11 @@ fn read_dongles(api: &HidApi) -> Vec<Reading> {
     // Each device is asked once, on the first collection that matches.
     let mut asked: Vec<(u16, u16)> = Vec::new();
     for info in api.device_list() {
-        let Some(driver) = DRIVERS.iter().chain(headsets::DRIVERS).find(|d| d.matches(info)) else {
+        let Some(driver) = DRIVERS
+            .iter()
+            .chain(headsets::DRIVERS)
+            .find(|d| d.matches(info))
+        else {
             continue;
         };
         let id = (info.vendor_id(), info.product_id());
@@ -217,10 +232,16 @@ fn read_dongles(api: &HidApi) -> Vec<Reading> {
         }
         asked.push(id);
         let name = info.product_string().unwrap_or("").trim().to_owned();
-        let level =
-            info.open_device(api).context("opening").and_then(|dev| (driver.read)(&dev, info.product_id()));
+        let level = info
+            .open_device(api)
+            .context("opening")
+            .and_then(|dev| (driver.read)(&dev, info.product_id()));
         let answer = match level {
-            Ok(level) => level.map(|level| Reading { kind: driver.kind, name, level }),
+            Ok(level) => level.map(|level| Reading {
+                kind: driver.kind,
+                name,
+                level,
+            }),
             Err(e) => {
                 tracing::debug!(device = name, "reading battery failed: {e:#}");
                 None
@@ -239,12 +260,19 @@ fn ask(dev: &HidDevice, query: &[u8], accept: impl Fn(&[u8]) -> bool) -> Result<
 }
 
 /// `ask`, waiting up to `wait` for each report.
-fn ask_within(dev: &HidDevice, query: &[u8], wait: Duration, accept: impl Fn(&[u8]) -> bool) -> Result<Vec<u8>> {
+fn ask_within(
+    dev: &HidDevice,
+    query: &[u8],
+    wait: Duration,
+    accept: impl Fn(&[u8]) -> bool,
+) -> Result<Vec<u8>> {
     dev.write(query).context("writing")?;
     let mut buf = [0u8; 128];
     // Other reports (button presses) can come first.
     for _ in 0..8 {
-        let n = dev.read_timeout(&mut buf, wait.as_millis() as i32).context("reading")?;
+        let n = dev
+            .read_timeout(&mut buf, wait.as_millis() as i32)
+            .context("reading")?;
         if n == 0 {
             break;
         }
@@ -277,16 +305,29 @@ pub(crate) fn parse_kysona_online(r: &[u8]) -> bool {
 }
 
 pub(crate) fn parse_kysona_battery(r: &[u8]) -> Option<Level> {
-    Some(Level::Single { percent: (*r.get(6)?).min(100), charging: *r.get(7)? != 0 })
+    Some(Level::Single {
+        percent: (*r.get(6)?).min(100),
+        charging: *r.get(7)? != 0,
+    })
 }
 
 fn read_kysona(dev: &HidDevice) -> Result<Option<Level>> {
-    let online = ask(dev, &kysona_query(KYSONA_ONLINE), is_kysona_answer(KYSONA_ONLINE))?;
+    let online = ask(
+        dev,
+        &kysona_query(KYSONA_ONLINE),
+        is_kysona_answer(KYSONA_ONLINE),
+    )?;
     if !parse_kysona_online(&online) {
         return Ok(None);
     }
-    let battery = ask(dev, &kysona_query(KYSONA_BATTERY), is_kysona_answer(KYSONA_BATTERY))?;
-    parse_kysona_battery(&battery).context("short answer").map(Some)
+    let battery = ask(
+        dev,
+        &kysona_query(KYSONA_BATTERY),
+        is_kysona_answer(KYSONA_BATTERY),
+    )?;
+    parse_kysona_battery(&battery)
+        .context("short answer")
+        .map(Some)
 }
 
 const GAMEBUDS_STATUS: u8 = 0xb0;
@@ -297,7 +338,10 @@ pub(crate) fn parse_gamebuds(r: &[u8]) -> Option<Level> {
         return None;
     }
     let bud = |state: u8, percent: u8| (state == BUD_OUT).then_some(percent.min(100));
-    Some(Level::Pair { left: bud(r[3], r[5]), right: bud(r[4], r[6]) })
+    Some(Level::Pair {
+        left: bud(r[3], r[5]),
+        right: bud(r[4], r[6]),
+    })
 }
 
 fn read_gamebuds(dev: &HidDevice) -> Result<Option<Level>> {
@@ -324,26 +368,53 @@ mod tests {
     /// Answers an ATK A9 Ultra gave while charging at 35%.
     #[test]
     fn reads_an_atk_mouse() {
-        let online = [0x08, 0x03, 0, 0, 0, 0x01, 0x01, 0x65, 0x40, 0x5b, 0, 0, 0, 0, 0, 0, 0x48];
-        let battery = [0x08, 0x04, 0, 0, 0, 0x02, 0x23, 0x01, 0x0e, 0xb2, 0, 0, 0, 0, 0, 0, 0x63];
+        let online = [
+            0x08, 0x03, 0, 0, 0, 0x01, 0x01, 0x65, 0x40, 0x5b, 0, 0, 0, 0, 0, 0, 0x48,
+        ];
+        let battery = [
+            0x08, 0x04, 0, 0, 0, 0x02, 0x23, 0x01, 0x0e, 0xb2, 0, 0, 0, 0, 0, 0, 0x63,
+        ];
         assert!(is_kysona_answer(KYSONA_ONLINE)(&online));
         assert!(!is_kysona_answer(KYSONA_BATTERY)(&online));
         assert!(parse_kysona_online(&online));
-        assert_eq!(parse_kysona_battery(&battery), Some(Level::Single { percent: 35, charging: true }));
+        assert_eq!(
+            parse_kysona_battery(&battery),
+            Some(Level::Single {
+                percent: 35,
+                charging: true
+            })
+        );
     }
 
     #[test]
     fn a_sleeping_mouse_keeps_its_last_level() {
         let mut last = Vec::new();
-        let mouse = Reading { kind: DeviceKind::Mouse, name: "ATK".into(), level: Level::Single { percent: 95, charging: false } };
+        let mouse = Reading {
+            kind: DeviceKind::Mouse,
+            name: "ATK".into(),
+            level: Level::Single {
+                percent: 95,
+                charging: false,
+            },
+        };
         let id = (0x373b, 0x111a);
-        assert_eq!(remember(&mut last, id, Some(mouse.clone())), Some(mouse.clone()));
+        assert_eq!(
+            remember(&mut last, id, Some(mouse.clone())),
+            Some(mouse.clone())
+        );
         // Asleep: the dongle says it is not connected.
         assert_eq!(remember(&mut last, id, None), Some(mouse.clone()));
         // Another dongle's answer doesn't stand in for it.
         assert_eq!(remember(&mut last, (0x3554, 1), None), None);
         // Earbuds in the case are gone, not asleep.
-        let buds = Reading { kind: DeviceKind::Earbuds, name: "GameBuds".into(), level: Level::Pair { left: Some(60), right: None } };
+        let buds = Reading {
+            kind: DeviceKind::Earbuds,
+            name: "GameBuds".into(),
+            level: Level::Pair {
+                left: Some(60),
+                right: None,
+            },
+        };
         let buds_id = (0x1038, 0x230a);
         remember(&mut last, buds_id, Some(buds));
         assert_eq!(remember(&mut last, buds_id, None), None);
@@ -353,10 +424,22 @@ mod tests {
     #[test]
     fn reads_gamebuds_per_bud() {
         let mut r = vec![0xb0, 0x01, 0x01, 0x03, 0x03, 0x3c, 0x4a, 0x0a, 0x03];
-        assert_eq!(parse_gamebuds(&r), Some(Level::Pair { left: Some(60), right: Some(74) }));
+        assert_eq!(
+            parse_gamebuds(&r),
+            Some(Level::Pair {
+                left: Some(60),
+                right: Some(74)
+            })
+        );
         assert_eq!(parse_gamebuds(&r).unwrap().headline(), Some(60));
         r[3] = 0x02;
-        assert_eq!(parse_gamebuds(&r), Some(Level::Pair { left: None, right: Some(74) }));
+        assert_eq!(
+            parse_gamebuds(&r),
+            Some(Level::Pair {
+                left: None,
+                right: Some(74)
+            })
+        );
         r[4] = 0x02;
         assert_eq!(parse_gamebuds(&r).unwrap().headline(), None);
         assert_eq!(parse_gamebuds(&[0xb1, 0, 0, 3, 3, 1, 1]), None);

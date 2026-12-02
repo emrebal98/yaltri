@@ -20,7 +20,11 @@ pub fn svg_rgba(svg: &str, size: u32, color: Option<&str>) -> Option<Vec<u8>> {
     let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
     let scale = size as f32 / tree.size().width().max(tree.size().height());
-    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
     Some(
         pixmap
             .pixels()
@@ -81,7 +85,11 @@ pub fn apps_use_light_theme() -> bool {
 #[cfg(windows)]
 fn read_personalize_dword(name: &str) -> Option<u32> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
     let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
     let value = wide(name);
     let mut data: u32 = 0;
@@ -120,9 +128,16 @@ mod tests {
             let rgba = tray_rgba(size, light);
             assert_eq!(rgba.len(), (size * size * 4) as usize);
             let opaque = rgba.chunks_exact(4).filter(|p| p[3] > 200).count();
-            assert!(opaque > (size * size / 20) as usize, "{size}px light={light}: mark is drawn");
+            assert!(
+                opaque > (size * size / 20) as usize,
+                "{size}px light={light}: mark is drawn"
+            );
             let expected = if light { 0x1A } else { 0xFF };
-            assert!(rgba.chunks_exact(4).filter(|p| p[3] == 255).all(|p| p[0] == expected));
+            assert!(
+                rgba.chunks_exact(4)
+                    .filter(|p| p[3] == 255)
+                    .all(|p| p[0] == expected)
+            );
         }
     }
 

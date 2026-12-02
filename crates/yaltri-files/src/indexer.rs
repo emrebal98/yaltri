@@ -34,7 +34,9 @@ pub enum Phase {
     /// Reading the on-disk snapshot.
     Loading,
     /// Walking the filesystem. Search uses the previous snapshot meanwhile.
-    Scanning { found: usize },
+    Scanning {
+        found: usize,
+    },
     Ready,
 }
 
@@ -91,7 +93,16 @@ impl FileIndexer {
             let tx = tx.clone();
             thread::Builder::new()
                 .name("yaltri-index".into())
-                .spawn(move || Worker { shared, scope, snapshot, tx, dirty: false }.run(rx))
+                .spawn(move || {
+                    Worker {
+                        shared,
+                        scope,
+                        snapshot,
+                        tx,
+                        dirty: false,
+                    }
+                    .run(rx)
+                })
                 .expect("spawning index thread");
         }
         Self { shared, tx }
@@ -100,7 +111,11 @@ impl FileIndexer {
     pub fn status(&self) -> Status {
         let mut s = self.shared.status.lock().unwrap().clone();
         if let Phase::Scanning { found } = &mut s.phase {
-            *found = self.shared.scan.found.load(std::sync::atomic::Ordering::Relaxed);
+            *found = self
+                .shared
+                .scan
+                .found
+                .load(std::sync::atomic::Ordering::Relaxed);
         }
         s
     }
@@ -115,11 +130,16 @@ impl Drop for FileIndexer {
     /// The thread itself is not joined: dropping a Windows `notify` watcher
     /// can block until the next filesystem event, which must not delay quit.
     fn drop(&mut self) {
-        self.shared.scan.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.shared
+            .scan
+            .cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = self.tx.send(Msg::Stop);
         let (lock, cvar) = &self.shared.finished;
         let done = lock.lock().unwrap();
-        let (done, _) = cvar.wait_timeout_while(done, STOP_WAIT, |finished| !*finished).unwrap();
+        let (done, _) = cvar
+            .wait_timeout_while(done, STOP_WAIT, |finished| !*finished)
+            .unwrap();
         if !*done {
             tracing::warn!("index worker did not finish saving in time");
         }
@@ -156,7 +176,9 @@ impl Worker {
         let mut last_overflow_scan: Option<Instant> = None;
         let mut last_save = Instant::now();
         loop {
-            let timeout = PERIODIC_RESCAN.saturating_sub(last_full.elapsed()).min(SAVE_EVERY);
+            let timeout = PERIODIC_RESCAN
+                .saturating_sub(last_full.elapsed())
+                .min(SAVE_EVERY);
             let msg = match rx.recv_timeout(timeout) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -313,28 +335,32 @@ impl Worker {
 
     fn start_watcher(&self) -> Option<notify::RecommendedWatcher> {
         let tx = self.tx.clone();
-        let mut watcher = match notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
-            Ok(event) => {
-                if event.need_rescan() {
-                    let _ = tx.send(Msg::Overflow);
-                    return;
+        let mut watcher =
+            match notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+                Ok(event) => {
+                    if event.need_rescan() {
+                        let _ = tx.send(Msg::Overflow);
+                        return;
+                    }
+                    let relevant = matches!(
+                        event.kind,
+                        EventKind::Create(_)
+                            | EventKind::Remove(_)
+                            | EventKind::Modify(notify::event::ModifyKind::Name(_))
+                            | EventKind::Any
+                    );
+                    if relevant && !event.paths.is_empty() {
+                        let _ = tx.send(Msg::Changed(event.paths));
+                    }
                 }
-                let relevant = matches!(
-                    event.kind,
-                    EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(notify::event::ModifyKind::Name(_)) | EventKind::Any
-                );
-                if relevant && !event.paths.is_empty() {
-                    let _ = tx.send(Msg::Changed(event.paths));
+                Err(e) => tracing::debug!(%e, "watch error"),
+            }) {
+                Ok(w) => w,
+                Err(e) => {
+                    tracing::warn!(%e, "file watching unavailable; relying on periodic rescans");
+                    return None;
                 }
-            }
-            Err(e) => tracing::debug!(%e, "watch error"),
-        }) {
-            Ok(w) => w,
-            Err(e) => {
-                tracing::warn!(%e, "file watching unavailable; relying on periodic rescans");
-                return None;
-            }
-        };
+            };
 
         let mut watched = Vec::new();
         for root in watch_targets(&self.scope) {
@@ -434,7 +460,9 @@ fn dirs_within(root: &Path, budget: usize) -> bool {
         if count > budget {
             return false;
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push(entry.path());
@@ -454,7 +482,11 @@ fn watch_targets(scope: &Scope) -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
-    if scope.roots.iter().any(|r| home.starts_with(r)) { vec![home] } else { Vec::new() }
+    if scope.roots.iter().any(|r| home.starts_with(r)) {
+        vec![home]
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]
@@ -485,7 +517,13 @@ mod tests {
     }
 
     fn count(indexer: &FileIndexer, q: &str) -> usize {
-        indexer.shared.index.read().unwrap().search(q, 10, &|_| 0).len()
+        indexer
+            .shared
+            .index
+            .read()
+            .unwrap()
+            .search(q, 10, &|_| 0)
+            .len()
     }
 
     #[test]

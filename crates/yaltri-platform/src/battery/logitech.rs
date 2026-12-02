@@ -21,8 +21,9 @@ use super::{DeviceKind, Level, Reading};
 
 const LOGITECH: u16 = 0x046d;
 /// Unifying, Nano, Lightspeed and Bolt receivers: devices sit at 1–6.
-const RECEIVERS: &[u16] =
-    &[0xc52b, 0xc532, 0xc534, 0xc539, 0xc53a, 0xc53d, 0xc53f, 0xc541, 0xc545, 0xc547, 0xc548];
+const RECEIVERS: &[u16] = &[
+    0xc52b, 0xc532, 0xc534, 0xc539, 0xc53a, 0xc53d, 0xc53f, 0xc541, 0xc545, 0xc547, 0xc548,
+];
 /// HID++ collections: short (7 byte) and long (20 byte) reports.
 const USAGE_PAGE: u16 = 0xff00;
 const USAGE_SHORT: u16 = 0x0001;
@@ -90,14 +91,21 @@ pub(crate) fn parse_unified(d: &[u8; 16]) -> Level {
         _ => 5,
     };
     // 1 charging, 2 slow charging, 3 complete; 0 discharging, 4 error.
-    Level::Single { percent, charging: matches!(d[2], 1..=3) }
+    Level::Single {
+        percent,
+        charging: matches!(d[2], 1..=3),
+    }
 }
 
 /// 0x1000 `getBatteryLevelStatus`: level, next level, status.
 pub(crate) fn parse_status(d: &[u8; 16]) -> Level {
     // 1 recharging, 2 almost full, 3 charged, 4 slow recharge.
     let charging = matches!(d[2], 1..=4);
-    let percent = if d[0] == 0 && d[2] == 3 { 100 } else { d[0].min(100) };
+    let percent = if d[0] == 0 && d[2] == 3 {
+        100
+    } else {
+        d[0].min(100)
+    };
     Level::Single { percent, charging }
 }
 
@@ -105,7 +113,10 @@ pub(crate) fn parse_status(d: &[u8; 16]) -> Level {
 /// the flags is set while charging.
 pub(crate) fn parse_voltage(d: &[u8; 16]) -> Level {
     let mv = u16::from_be_bytes([d[0], d[1]]);
-    Level::Single { percent: voltage_percent(mv), charging: d[2] & 0x80 != 0 }
+    Level::Single {
+        percent: voltage_percent(mv),
+        charging: d[2] & 0x80 != 0,
+    }
 }
 
 /// A single Li-ion cell's charge from its voltage, roughly (the curve
@@ -160,7 +171,8 @@ struct Channel {
 
 impl Channel {
     fn call(&self, device: u8, feature: u8, function: u8, params: &[u8]) -> Result<[u8; 16]> {
-        self.long.write(&request(device, feature, function, params))?;
+        self.long
+            .write(&request(device, feature, function, params))?;
         let deadline = Instant::now() + TIMEOUT;
         let mut buf = [0u8; 64];
         while Instant::now() < deadline {
@@ -194,12 +206,19 @@ impl Channel {
             }
             name.extend_from_slice(&chunk[..take]);
         }
-        Ok(String::from_utf8_lossy(&name).trim_end_matches('\0').trim().to_owned())
+        Ok(String::from_utf8_lossy(&name)
+            .trim_end_matches('\0')
+            .trim()
+            .to_owned())
     }
 
     fn reading(&self, device: u8) -> Result<Option<Reading>> {
-        let Some(names) = self.feature(device, DEVICE_NAME)? else { return Ok(None) };
-        let Some(kind) = kind_of_type(self.call(device, names, 2, &[])?[0]) else { return Ok(None) };
+        let Some(names) = self.feature(device, DEVICE_NAME)? else {
+            return Ok(None);
+        };
+        let Some(kind) = kind_of_type(self.call(device, names, 2, &[])?[0]) else {
+            return Ok(None);
+        };
         let level = if let Some(i) = self.feature(device, UNIFIED_BATTERY)? {
             parse_unified(&self.call(device, i, 1, &[])?)
         } else if let Some(i) = self.feature(device, BATTERY_STATUS)? {
@@ -219,19 +238,35 @@ impl Channel {
 pub(crate) fn read(api: &HidApi) -> Vec<Reading> {
     let mut readings = Vec::new();
     let hidpp = |usage: u16| {
-        api.device_list().filter(move |i| i.vendor_id() == LOGITECH && i.usage_page() == USAGE_PAGE && i.usage() == usage)
+        api.device_list().filter(move |i| {
+            i.vendor_id() == LOGITECH && i.usage_page() == USAGE_PAGE && i.usage() == usage
+        })
     };
     for long in hidpp(USAGE_LONG) {
-        let short = hidpp(USAGE_SHORT)
-            .find(|s| s.product_id() == long.product_id() && s.interface_number() == long.interface_number());
-        let Ok(long_dev) = long.open_device(api) else { continue };
-        let channel = Channel { long: long_dev, short: short.and_then(|s| s.open_device(api).ok()) };
-        let devices: Vec<u8> = if RECEIVERS.contains(&long.product_id()) { (1..=6).collect() } else { vec![0xff] };
+        let short = hidpp(USAGE_SHORT).find(|s| {
+            s.product_id() == long.product_id() && s.interface_number() == long.interface_number()
+        });
+        let Ok(long_dev) = long.open_device(api) else {
+            continue;
+        };
+        let channel = Channel {
+            long: long_dev,
+            short: short.and_then(|s| s.open_device(api).ok()),
+        };
+        let devices: Vec<u8> = if RECEIVERS.contains(&long.product_id()) {
+            (1..=6).collect()
+        } else {
+            vec![0xff]
+        };
         for device in devices {
             match channel.reading(device) {
                 Ok(Some(reading)) => readings.push(reading),
                 Ok(None) => {}
-                Err(e) => tracing::debug!(product = long.product_id(), device, "Logitech battery: {e:#}"),
+                Err(e) => tracing::debug!(
+                    product = long.product_id(),
+                    device,
+                    "Logitech battery: {e:#}"
+                ),
             }
         }
     }
@@ -260,26 +295,75 @@ mod tests {
     fn matches_answers_and_errors() {
         let mut answer = vec![0x11, 0x02, 0x00, 0x0b, 0x07, 0x00, 0x02];
         answer.resize(20, 0);
-        assert_eq!(classify(&answer, 2, 0, 0), Answer::Data(data(&[0x07, 0x00, 0x02])));
+        assert_eq!(
+            classify(&answer, 2, 0, 0),
+            Answer::Data(data(&[0x07, 0x00, 0x02]))
+        );
         assert_eq!(classify(&answer, 3, 0, 0), Answer::Other, "another device");
-        assert_eq!(classify(&answer, 2, 0, 1), Answer::Other, "another function");
+        assert_eq!(
+            classify(&answer, 2, 0, 1),
+            Answer::Other,
+            "another function"
+        );
         let mut other_app = answer.clone();
         other_app[3] = 0x01;
-        assert_eq!(classify(&other_app, 2, 0, 0), Answer::Other, "another software id");
+        assert_eq!(
+            classify(&other_app, 2, 0, 0),
+            Answer::Other,
+            "another software id"
+        );
         // HID++ 2.0 error: unsupported function.
-        assert_eq!(classify(&[0x11, 0x02, 0xff, 0x07, 0x1b, 0x07, 0, 0], 2, 7, 1), Answer::Error(0x07));
+        assert_eq!(
+            classify(&[0x11, 0x02, 0xff, 0x07, 0x1b, 0x07, 0, 0], 2, 7, 1),
+            Answer::Error(0x07)
+        );
         // HID++ 1.0 error from the receiver: no device in slot 4.
-        assert_eq!(classify(&[0x10, 0x04, 0x8f, 0x00, 0x0b, 0x09, 0x00], 4, 0, 0), Answer::Error(0x09));
+        assert_eq!(
+            classify(&[0x10, 0x04, 0x8f, 0x00, 0x0b, 0x09, 0x00], 4, 0, 0),
+            Answer::Error(0x09)
+        );
     }
 
     #[test]
     fn reads_the_three_battery_features() {
-        assert_eq!(parse_unified(&data(&[73, 0x04, 0x00])), Level::Single { percent: 73, charging: false });
-        assert_eq!(parse_unified(&data(&[0, 0x02, 0x01])), Level::Single { percent: 20, charging: true }, "levels only");
-        assert_eq!(parse_status(&data(&[50, 20, 0])), Level::Single { percent: 50, charging: false });
-        assert_eq!(parse_status(&data(&[0, 0, 3])), Level::Single { percent: 100, charging: true }, "charged");
+        assert_eq!(
+            parse_unified(&data(&[73, 0x04, 0x00])),
+            Level::Single {
+                percent: 73,
+                charging: false
+            }
+        );
+        assert_eq!(
+            parse_unified(&data(&[0, 0x02, 0x01])),
+            Level::Single {
+                percent: 20,
+                charging: true
+            },
+            "levels only"
+        );
+        assert_eq!(
+            parse_status(&data(&[50, 20, 0])),
+            Level::Single {
+                percent: 50,
+                charging: false
+            }
+        );
+        assert_eq!(
+            parse_status(&data(&[0, 0, 3])),
+            Level::Single {
+                percent: 100,
+                charging: true
+            },
+            "charged"
+        );
         // 3.90 V, charging.
-        assert_eq!(parse_voltage(&data(&[0x0f, 0x3c, 0x80])), Level::Single { percent: 67, charging: true });
+        assert_eq!(
+            parse_voltage(&data(&[0x0f, 0x3c, 0x80])),
+            Level::Single {
+                percent: 67,
+                charging: true
+            }
+        );
     }
 
     #[test]

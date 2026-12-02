@@ -19,7 +19,12 @@ use crate::keys::{self, RecordError};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Grabbed {
     /// Currently held modifiers, for live display.
-    Modifiers { ctrl: bool, alt: bool, shift: bool, win: bool },
+    Modifiers {
+        ctrl: bool,
+        alt: bool,
+        shift: bool,
+        win: bool,
+    },
     Combo(Result<String, RecordError>),
     Cancel,
     Clear,
@@ -50,7 +55,10 @@ struct Recorder {
 
 impl Recorder {
     fn new(sink: impl Fn(Grabbed) + Send + 'static) -> Self {
-        Self { sink: Some(Box::new(sink)), ..Self::default() }
+        Self {
+            sink: Some(Box::new(sink)),
+            ..Self::default()
+        }
     }
 
     fn key(&mut self, key: Key, down: bool) {
@@ -65,7 +73,12 @@ impl Recorder {
             // Held keys auto-repeat; only report real changes.
             if *flag != down {
                 *flag = down;
-                let event = Grabbed::Modifiers { ctrl: self.ctrl, alt: self.alt, shift: self.shift, win: self.win };
+                let event = Grabbed::Modifiers {
+                    ctrl: self.ctrl,
+                    alt: self.alt,
+                    shift: self.shift,
+                    win: self.win,
+                };
                 self.emit(event);
             }
             return;
@@ -78,7 +91,9 @@ impl Recorder {
         let event = match (name.as_deref(), any) {
             (Some("escape"), false) => Grabbed::Cancel,
             (Some("backspace" | "delete"), false) => Grabbed::Clear,
-            (Some(name), _) => Grabbed::Combo(keys::spec_from_press(self.ctrl, self.alt, self.shift, self.win, name)),
+            (Some(name), _) => Grabbed::Combo(keys::spec_from_press(
+                self.ctrl, self.alt, self.shift, self.win, name,
+            )),
             (None, _) => Grabbed::Combo(Err(RecordError::UnsupportedKey)),
         };
         self.emit(event);
@@ -101,8 +116,8 @@ mod imp {
     use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN,
-        WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+        CallNextHookEx, HHOOK, KBDLLHOOKSTRUCT, SetWindowsHookExW, UnhookWindowsHookEx,
+        WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
     use super::*;
@@ -121,8 +136,14 @@ mod imp {
             *STATE.lock().unwrap() = Some(Recorder::new(sink));
             // SAFETY: installs a hook procedure defined in this module; the
             // module handle of our own executable is valid for its lifetime.
-            let hook =
-                unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), GetModuleHandleW(std::ptr::null()), 0) };
+            let hook = unsafe {
+                SetWindowsHookExW(
+                    WH_KEYBOARD_LL,
+                    Some(hook_proc),
+                    GetModuleHandleW(std::ptr::null()),
+                    0,
+                )
+            };
             if hook.is_null() {
                 *STATE.lock().unwrap() = None;
                 bail!("installing keyboard hook failed");
@@ -207,7 +228,9 @@ mod imp {
             return Some(Cow::Borrowed(fixed));
         }
         match vk {
-            0x30..=0x39 | 0x41..=0x5A => Some(Cow::Owned((vk as u8 as char).to_ascii_lowercase().to_string())),
+            0x30..=0x39 | 0x41..=0x5A => Some(Cow::Owned(
+                (vk as u8 as char).to_ascii_lowercase().to_string(),
+            )),
             0x70..=0x87 => Some(Cow::Owned(format!("f{}", vk - 0x6F))),
             _ => None,
         }
@@ -241,17 +264,30 @@ mod imp {
         pub fn start(window: u32, sink: impl Fn(Grabbed) + Send + 'static) -> Result<Self> {
             let (conn, _) = x11rb::connect(None).context("connecting to X server")?;
             let (min, max) = (conn.setup().min_keycode, conn.setup().max_keycode);
-            let mapping =
-                conn.get_keyboard_mapping(min, max - min + 1)?.reply().context("reading the keyboard mapping")?;
+            let mapping = conn
+                .get_keyboard_mapping(min, max - min + 1)?
+                .reply()
+                .context("reading the keyboard mapping")?;
             let per = mapping.keysyms_per_keycode as usize;
             // First (unshifted) keysym of each keycode.
-            let keysym = move |code: u8| mapping.keysyms.get((code.checked_sub(min)? as usize) * per).copied();
+            let keysym = move |code: u8| {
+                mapping
+                    .keysyms
+                    .get((code.checked_sub(min)? as usize) * per)
+                    .copied()
+            };
 
             // The window manager may hold the keyboard for a moment.
             let mut status = GrabStatus::ALREADY_GRABBED;
             for _ in 0..20 {
                 status = conn
-                    .grab_keyboard(false, window, x11rb::CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)?
+                    .grab_keyboard(
+                        false,
+                        window,
+                        x11rb::CURRENT_TIME,
+                        GrabMode::ASYNC,
+                        GrabMode::ASYNC,
+                    )?
                     .reply()
                     .context("grabbing the keyboard")?
                     .status;
@@ -270,7 +306,9 @@ mod imp {
                 let mut recorder = Recorder::new(sink);
                 while !thread_stop.load(Ordering::Relaxed) {
                     match conn.poll_for_event() {
-                        Ok(Some(Event::KeyPress(e))) => recorder.key(keysym_key(keysym(e.detail).unwrap_or(0)), true),
+                        Ok(Some(Event::KeyPress(e))) => {
+                            recorder.key(keysym_key(keysym(e.detail).unwrap_or(0)), true)
+                        }
                         Ok(Some(Event::KeyRelease(e))) => {
                             recorder.key(keysym_key(keysym(e.detail).unwrap_or(0)), false)
                         }
@@ -285,7 +323,10 @@ mod imp {
                 let _ = conn.ungrab_keyboard(x11rb::CURRENT_TIME);
                 let _ = conn.flush();
             });
-            Ok(Self { stop, thread: Some(thread) })
+            Ok(Self {
+                stop,
+                thread: Some(thread),
+            })
         }
     }
 
@@ -374,9 +415,24 @@ mod tests {
 
     #[test]
     fn records_win_shift_c() {
-        let events = run(&[(Key::Win, true), (Key::Shift, true), (named("c"), true), (named("c"), false)]);
-        assert_eq!(events.last(), Some(&Grabbed::Combo(Ok(format!("{}+Shift+C", keys::SUPER_NAME)))));
-        assert!(matches!(events[1], Grabbed::Modifiers { win: true, shift: true, .. }));
+        let events = run(&[
+            (Key::Win, true),
+            (Key::Shift, true),
+            (named("c"), true),
+            (named("c"), false),
+        ]);
+        assert_eq!(
+            events.last(),
+            Some(&Grabbed::Combo(Ok(format!("{}+Shift+C", keys::SUPER_NAME))))
+        );
+        assert!(matches!(
+            events[1],
+            Grabbed::Modifiers {
+                win: true,
+                shift: true,
+                ..
+            }
+        ));
     }
 
     #[test]
@@ -393,7 +449,10 @@ mod tests {
     #[test]
     fn released_modifiers_no_longer_count() {
         let events = run(&[(Key::Ctrl, true), (Key::Ctrl, false), (named("c"), true)]);
-        assert_eq!(events.last(), Some(&Grabbed::Combo(Err(RecordError::NeedsModifier))));
+        assert_eq!(
+            events.last(),
+            Some(&Grabbed::Combo(Err(RecordError::NeedsModifier)))
+        );
     }
 
     #[test]
@@ -419,7 +478,10 @@ mod tests {
         for sym in syms.filter(|s| imp::keysym_name(*s).is_some()) {
             let name = imp::keysym_name(sym).unwrap();
             let spec = keys::spec_from_press(true, true, false, false, &name).unwrap();
-            assert!(crate::hotkeys::parse(&spec).is_ok(), "keysym {sym:#x} -> {spec}");
+            assert!(
+                crate::hotkeys::parse(&spec).is_ok(),
+                "keysym {sym:#x} -> {spec}"
+            );
         }
     }
 

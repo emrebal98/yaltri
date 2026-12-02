@@ -25,7 +25,9 @@ impl ItemAction {
             ItemAction::CopyText(_) => None,
             ItemAction::Open(path) => Some(format!("open:{}", path.display())),
             ItemAction::OpenUrl(url) => Some(format!("url:{url}")),
-            ItemAction::Run { program, args, .. } => Some(format!("run:{program} {}", args.join(" "))),
+            ItemAction::Run { program, args, .. } => {
+                Some(format!("run:{program} {}", args.join(" ")))
+            }
         }
     }
 
@@ -215,9 +217,14 @@ mod tests {
 
     #[test]
     fn merges_by_score_and_limits() {
-        let providers: Vec<Box<dyn SearchProvider>> =
-            vec![Box::new(Fixed("a", vec![10, 500])), Box::new(Fixed("b", vec![900, 20]))];
-        let scores: Vec<u32> = search_all(&providers, "x", Scope::All, 3, &|_| 0).iter().map(|i| i.score).collect();
+        let providers: Vec<Box<dyn SearchProvider>> = vec![
+            Box::new(Fixed("a", vec![10, 500])),
+            Box::new(Fixed("b", vec![900, 20])),
+        ];
+        let scores: Vec<u32> = search_all(&providers, "x", Scope::All, 3, &|_| 0)
+            .iter()
+            .map(|i| i.score)
+            .collect();
         assert_eq!(scores, vec![900, 500, 20]);
         let boosted: Vec<u32> = search_all(&providers, "x", Scope::All, 1, &|i| {
             if i.score == 10 { 1000 } else { 0 }
@@ -236,9 +243,16 @@ mod tests {
 
     #[test]
     fn scopes_keep_only_their_kind() {
-        let providers: Vec<Box<dyn SearchProvider>> =
-            vec![Box::new(Fixed("files", vec![900])), Box::new(Fixed("apps", vec![10]))];
-        let only = |scope| search_all(&providers, "x", scope, 10, &|_| 0).iter().map(|i| i.kind).collect::<Vec<_>>();
+        let providers: Vec<Box<dyn SearchProvider>> = vec![
+            Box::new(Fixed("files", vec![900])),
+            Box::new(Fixed("apps", vec![10])),
+        ];
+        let only = |scope| {
+            search_all(&providers, "x", scope, 10, &|_| 0)
+                .iter()
+                .map(|i| i.kind)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(only(Scope::Files), [ItemKind::File]);
         assert_eq!(only(Scope::Apps), [ItemKind::App]);
         assert!(only(Scope::Games).is_empty());
@@ -250,7 +264,10 @@ mod tests {
         assert_eq!(Scope::from_prefix("/o palw"), Some((Scope::Games, "palw")));
         assert_eq!(Scope::from_prefix("/G "), Some((Scope::Games, "")));
         assert_eq!(Scope::from_prefix("/u code"), Some((Scope::Apps, "code")));
-        assert_eq!(Scope::from_prefix("/f cargo"), Some((Scope::Files, "cargo")));
+        assert_eq!(
+            Scope::from_prefix("/f cargo"),
+            Some((Scope::Files, "cargo"))
+        );
         // Needs the space, so typing a path like "/usr" is left alone.
         assert_eq!(Scope::from_prefix("/usr"), None);
         assert_eq!(Scope::from_prefix("/x a"), None);

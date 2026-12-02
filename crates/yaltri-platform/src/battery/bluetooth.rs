@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 
 use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
-    DIGCF_ALLCLASSES, DIGCF_PRESENT, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
-    SetupDiGetClassDevsW, SetupDiGetDevicePropertyW,
+    DIGCF_ALLCLASSES, DIGCF_PRESENT, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList,
+    SetupDiEnumDeviceInfo, SetupDiGetClassDevsW, SetupDiGetDevicePropertyW,
 };
 use windows_sys::Win32::Devices::Properties::{
     DEVPKEY_Device_Class, DEVPKEY_Device_ContainerId, DEVPKEY_Device_FriendlyName, DEVPKEY_NAME,
@@ -67,7 +67,10 @@ pub(crate) fn readings(nodes: &[Node]) -> Vec<Reading> {
             Some(Reading {
                 kind,
                 name: node.name.clone(),
-                level: Level::Single { percent: percent.min(100), charging: false },
+                level: Level::Single {
+                    percent: percent.min(100),
+                    charging: false,
+                },
             })
         })
         .collect()
@@ -82,7 +85,12 @@ fn nodes() -> Vec<Node> {
     // SAFETY: a fresh device info set, walked with a correctly sized
     // SP_DEVINFO_DATA and destroyed before returning.
     unsafe {
-        let set = SetupDiGetClassDevsW(std::ptr::null(), std::ptr::null(), std::ptr::null_mut(), DIGCF_ALLCLASSES | DIGCF_PRESENT);
+        let set = SetupDiGetClassDevsW(
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            DIGCF_ALLCLASSES | DIGCF_PRESENT,
+        );
         if set as isize == INVALID_HANDLE_VALUE as isize {
             tracing::debug!("listing devices failed");
             return Vec::new();
@@ -113,7 +121,9 @@ fn nodes() -> Vec<Node> {
                 })
             };
             let text = |key: &DEVPROPKEY| get(key).map(|b| utf16(&b)).unwrap_or_default();
-            let name = Some(text(&DEVPKEY_Device_FriendlyName)).filter(|n| !n.is_empty()).unwrap_or_else(|| text(&DEVPKEY_NAME));
+            let name = Some(text(&DEVPKEY_Device_FriendlyName))
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| text(&DEVPKEY_NAME));
             nodes.push(Node {
                 battery: get(&BATTERY).and_then(|b| b.first().copied()),
                 container: get(&DEVPKEY_Device_ContainerId)
@@ -130,7 +140,11 @@ fn nodes() -> Vec<Node> {
 
 /// A NUL-terminated UTF-16 property value.
 fn utf16(bytes: &[u8]) -> String {
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|u| *u != 0).collect();
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|u| *u != 0)
+        .collect();
     String::from_utf16_lossy(&units)
 }
 
@@ -139,7 +153,12 @@ mod tests {
     use super::*;
 
     fn node(class: &str, container: u128, battery: Option<u8>, name: &str) -> Node {
-        Node { battery, container: Some(container), class: class.into(), name: name.into() }
+        Node {
+            battery,
+            container: Some(container),
+            class: class.into(),
+            name: name.into(),
+        }
     }
 
     #[test]
@@ -155,7 +174,10 @@ mod tests {
             node("MEDIA", 3, None, "odd audio driver"),
         ];
         let got = readings(&nodes);
-        let summary: Vec<_> = got.iter().map(|r| (r.kind, r.name.as_str(), r.level.headline())).collect();
+        let summary: Vec<_> = got
+            .iter()
+            .map(|r| (r.kind, r.name.as_str(), r.level.headline()))
+            .collect();
         assert_eq!(
             summary,
             [
@@ -170,13 +192,19 @@ mod tests {
     fn skips_paired_devices_that_are_not_connected() {
         // Only the Bluetooth node is present: nothing tells what it is,
         // and its level is the last one seen.
-        let nodes = [node("Bluetooth", 7, Some(40), "Old mouse"), node("Mouse", 8, None, "USB mouse")];
+        let nodes = [
+            node("Bluetooth", 7, Some(40), "Old mouse"),
+            node("Mouse", 8, None, "USB mouse"),
+        ];
         assert!(readings(&nodes).is_empty());
     }
 
     #[test]
     fn reads_utf16_names() {
-        let bytes: Vec<u8> = "Mouse\0junk".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let bytes: Vec<u8> = "Mouse\0junk"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
         assert_eq!(utf16(&bytes), "Mouse");
     }
 }
