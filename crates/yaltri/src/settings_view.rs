@@ -4,11 +4,12 @@
 
 use std::time::{Duration, SystemTime};
 
+use gpui_kit::BorrowAppContext;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Task, Window, div, img, px,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Transformation, Window, div, img, px, radians,
 };
 use yaltri_apps::games::Launcher;
 use yaltri_color::Format;
@@ -81,6 +82,7 @@ pub fn tool_name(tool: ToolId) -> &'static str {
         ToolId::Launcher => t("tool.launcher"),
         ToolId::Picker => t("tool.picker"),
         ToolId::Battery => t("tool.battery"),
+        ToolId::Media => t("tool.media"),
     }
 }
 
@@ -98,6 +100,21 @@ pub struct SettingsView {
     apps_enabled: bool,
     games: yaltri_core::settings::GamesSettings,
     picker_open_editor: bool,
+    /// Media: next/previous own-shortcut inputs (play-pause is the tool row).
+    media_next: Entity<ShortcutInput>,
+    media_prev: Entity<ShortcutInput>,
+    media_capture: bool,
+    media_prefer_playing: bool,
+    media_targets: Vec<yaltri_core::MediaTarget>,
+    /// Players detected running when the window opened, cached so rendering
+    /// never does a blocking D-Bus/SMTC enumeration.
+    media_detected: Vec<yaltri_core::MediaTarget>,
+    /// A refresh of the detected list is in flight (spins the icon).
+    media_refreshing: bool,
+    /// The target index that just moved, with a sequence number so the move
+    /// animation re-runs on each reorder.
+    media_move: Option<(usize, u64)>,
+    media_move_seq: u64,
     copy_format: Format,
     format_menu: bool,
     /// Where the dropdown triggers were last painted.
@@ -142,6 +159,13 @@ impl SettingsView {
                 ToolRow { tool, enabled: settings.is_enabled(tool), hotkey, refused: None }
             })
             .collect();
+        let media_next =
+            cx.new(|cx| ShortcutInput::new("media-next", settings.media.next_hotkey.clone(), window, cx));
+        let media_prev =
+            cx.new(|cx| ShortcutInput::new("media-prev", settings.media.prev_hotkey.clone(), window, cx));
+        for input in [&media_next, &media_prev] {
+            subscriptions.push(cx.subscribe(input, |this: &mut Self, _, _: &ShortcutChanged, cx| this.save(cx)));
+        }
         // Re-render once a second so the index status stays live.
         let refresh = cx.spawn(async move |this, cx| {
             loop {
@@ -157,6 +181,19 @@ impl SettingsView {
             apps_enabled: settings.files.apps_enabled,
             games: settings.games.clone(),
             picker_open_editor: settings.picker.open_editor,
+            media_next,
+            media_prev,
+            media_capture: settings.media.capture_media_keys,
+            media_prefer_playing: settings.media.prefer_playing,
+            media_targets: settings.media.targets.clone(),
+            media_detected: yaltri_platform::media::backend()
+                .list_players()
+                .into_iter()
+                .map(|p| yaltri_core::MediaTarget { id: p.id, label: p.label })
+                .collect(),
+            media_refreshing: false,
+            media_move: None,
+            media_move_seq: 0,
             copy_format: settings.picker.copy_format.parse().unwrap_or(Format::Hex),
             format_menu: false,
             format_trigger: None,
@@ -212,6 +249,20 @@ impl SettingsView {
             settings.set_enabled(row.tool, row.enabled);
             settings.set_hotkey(row.tool, spec);
         }
+        // Media next/previous own-shortcuts (play-pause is set by the row loop).
+        let next_spec = self.media_next.read(cx).value().to_owned();
+        let prev_spec = self.media_prev.read(cx).value().to_owned();
+        for spec in [&next_spec, &prev_spec] {
+            if settings.media.enabled && !spec.is_empty() && hotkeys::parse(spec).is_err() {
+                self.flash(true, t("settings.shortcut.invalid").into(), cx);
+                return;
+            }
+        }
+        settings.media.next_hotkey = next_spec;
+        settings.media.prev_hotkey = prev_spec;
+        settings.media.capture_media_keys = self.media_capture;
+        settings.media.prefer_playing = self.media_prefer_playing;
+        settings.media.targets = self.media_targets.clone();
         settings.files.files_enabled = self.files_enabled;
         settings.files.apps_enabled = self.apps_enabled;
         settings.games = self.games.clone();
@@ -232,7 +283,7 @@ impl SettingsView {
             return;
         }
 
-        if let Err(e) = cx.global_mut::<Daemon>().update_settings(settings.clone()) {
+        if let Err(e) = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings.clone(), cx)) {
             self.flash(true, tf("settings.save_failed", &[("error", &format!("{e:#}"))]).into(), cx);
             return;
         }
@@ -263,7 +314,7 @@ impl SettingsView {
                 });
                 row.hotkey.update(cx, |h, cx| h.set_value(old, cx));
             }
-            let _ = cx.global_mut::<Daemon>().update_settings(settings);
+            let _ = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings, cx));
             cx.notify();
             return;
         }
@@ -278,10 +329,9 @@ impl SettingsView {
                 self.autostart = yaltri_platform::autostart::is_enabled();
                 self.autostart_error = None;
                 // Keep the config in step (the OS entry stays the truth).
-                let daemon = cx.global_mut::<Daemon>();
-                let mut settings = daemon.settings.clone();
+                let mut settings = cx.global::<Daemon>().settings.clone();
                 settings.general.start_with_system = on;
-                if let Err(e) = daemon.update_settings(settings) {
+                if let Err(e) = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings, cx)) {
                     tracing::warn!("saving start_with_system failed: {e:#}");
                 }
             }
@@ -301,12 +351,60 @@ impl SettingsView {
         }
     }
 
+    fn move_media_target(&mut self, from: usize, up: bool, cx: &mut Context<Self>) {
+        let to = if up { from.checked_sub(1) } else { Some(from + 1).filter(|&t| t < self.media_targets.len()) };
+        if let Some(to) = to {
+            self.media_targets.swap(from, to);
+            // Highlight the row at its new spot so the move is visible.
+            self.media_move = Some((to, self.media_move_seq));
+            self.media_move_seq += 1;
+            self.save(cx);
+        }
+    }
+
+    fn remove_media_target(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i < self.media_targets.len() {
+            self.media_targets.remove(i);
+            self.save(cx);
+        }
+    }
+
+    fn add_media_target(&mut self, target: yaltri_core::MediaTarget, cx: &mut Context<Self>) {
+        if !self.media_targets.iter().any(|t| t.id == target.id) {
+            self.media_targets.push(target);
+            self.save(cx);
+        }
+    }
+
+    /// Re-reads the players running right now (the cached list is taken when
+    /// the window opens, so a player started since then needs this). Runs off
+    /// the UI thread and spins the button's icon while it works.
+    fn refresh_media_detected(&mut self, cx: &mut Context<Self>) {
+        if self.media_refreshing {
+            return;
+        }
+        self.media_refreshing = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let players = cx.background_executor().spawn(async { yaltri_platform::media::backend().list_players() }).await;
+            // A floor on the spin so the feedback is visible even when the
+            // enumeration returns instantly.
+            cx.background_executor().timer(Duration::from_millis(500)).await;
+            let _ = this.update(cx, |this, cx| {
+                this.media_detected =
+                    players.into_iter().map(|p| yaltri_core::MediaTarget { id: p.id, label: p.label }).collect();
+                this.media_refreshing = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Turns the daily update check on or off; on also checks right away.
     fn set_check_updates(&mut self, on: bool, cx: &mut Context<Self>) {
-        let daemon = cx.global_mut::<Daemon>();
-        let mut settings = daemon.settings.clone();
+        let mut settings = cx.global::<Daemon>().settings.clone();
         settings.general.check_updates = on;
-        if let Err(e) = daemon.update_settings(settings) {
+        if let Err(e) = cx.update_global::<Daemon, _>(|d, cx| d.update_settings(settings, cx)) {
             tracing::warn!("saving check_updates failed: {e:#}");
         }
         if on {
@@ -927,6 +1025,175 @@ impl SettingsView {
         ]
     }
 
+    fn media_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let enabled = self.row(ToolId::Media).enabled;
+        let toggle = ui::switch("media-enabled", enabled, p)
+            .on_click(cx.listener(move |this, _, _, cx| this.set_tool_enabled(ToolId::Media, !enabled, cx)))
+            .into_any_element();
+        let header = section_header(tool_name(ToolId::Media), Some(t("settings.media.description")), Some(toggle), p)
+            .into_any_element();
+
+        // Off: show only the header, so the tall body is not drawn behind a
+        // scroll-eating blocker (and there is nothing to configure yet).
+        if !enabled {
+            return vec![header];
+        }
+
+        let capture = self.media_capture;
+        let capture_hint = if cx.global::<Daemon>().session.is_wayland() {
+            t("settings.media.capture_hint_wayland")
+        } else {
+            t("settings.media.capture_hint")
+        };
+        let prefer = self.media_prefer_playing;
+
+        let mut body = card(enabled, p)
+            .child(group_label(t("settings.media.shortcuts"), None, p))
+            .child(self.media_shortcut_row(t("settings.media.play_pause"), self.row(ToolId::Media).hotkey.clone(), true, p))
+            .child(self.media_shortcut_row(t("settings.media.next"), self.media_next.clone(), false, p))
+            .child(self.media_shortcut_row(t("settings.media.previous"), self.media_prev.clone(), false, p))
+            .child(group_label(t("settings.media.capture"), None, p))
+            .child(
+                setting_row(48., true, t("settings.media.capture_label"), Some(capture_hint), p).child(
+                    ui::switch("media-capture", capture, p).on_click(cx.listener(move |this, _, _, cx| {
+                        this.media_capture = !capture;
+                        this.save(cx);
+                    })),
+                ),
+            )
+            .child(group_label(t("settings.media.targets"), None, p))
+            .child(
+                setting_row(48., true, t("settings.media.prefer_playing"), Some(t("settings.media.prefer_playing_hint")), p)
+                    .child(ui::switch("media-prefer-playing", prefer, p).on_click(cx.listener(move |this, _, _, cx| {
+                        this.media_prefer_playing = !prefer;
+                        this.save(cx);
+                    }))),
+            );
+        for el in self.media_targets_ui(p, cx) {
+            body = body.child(el);
+        }
+
+        vec![header, body.into_any_element()]
+    }
+
+    /// A shortcut field with a fixed label column on the left, so the field
+    /// has room instead of being squeezed into the right edge.
+    fn media_shortcut_row(&self, label: &str, field: impl IntoElement, first: bool, p: &Palette) -> Div {
+        div()
+            .min_h(px(52.))
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .when(!first, |d| d.border_t_1().border_color(p.border))
+            .child(div().w(px(96.)).flex_none().ts(13., 18.).text_color(p.muted).child(label.to_owned()))
+            .child(field)
+    }
+
+    /// The priority list: each chosen target with reorder/remove controls,
+    /// then a "Running now" section (with a refresh button) listing players
+    /// not yet added.
+    fn media_targets_ui(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut out: Vec<AnyElement> = Vec::new();
+
+        let detected: Vec<yaltri_core::MediaTarget> = self
+            .media_detected
+            .iter()
+            .filter(|player| !self.media_targets.iter().any(|t| t.id == player.id))
+            .cloned()
+            .collect();
+
+        if self.media_targets.is_empty() {
+            out.push(div().py(px(10.)).ts(13., 18.).text_color(p.muted).child(t("settings.media.no_targets")).into_any_element());
+        } else {
+            out.push(div().pt(px(2.)).pb(px(8.)).ts(12., 16.).text_color(p.muted).child(t("settings.media.targets_hint")).into_any_element());
+            let last = self.media_targets.len() - 1;
+            for (i, target) in self.media_targets.iter().enumerate() {
+                let row = setting_row(44., i == 0, &target.label, None, p)
+                    .child(
+                        ui::button(("media-up", i), ButtonKind::Secondary, p)
+                            .when(i == 0, |b| b.opacity(0.4))
+                            .child(ui::icon("chevron-up", 14., p.foreground))
+                            .on_click(cx.listener(move |this, _, _, cx| this.move_media_target(i, true, cx))),
+                    )
+                    .child(
+                        ui::button(("media-down", i), ButtonKind::Secondary, p)
+                            .when(i == last, |b| b.opacity(0.4))
+                            .child(ui::icon("chevron-down", 14., p.foreground))
+                            .on_click(cx.listener(move |this, _, _, cx| this.move_media_target(i, false, cx))),
+                    )
+                    .child(
+                        ui::button(("media-remove", i), ButtonKind::Secondary, p)
+                            .child(ui::icon("x", 14., p.danger))
+                            .on_click(cx.listener(move |this, _, _, cx| this.remove_media_target(i, cx))),
+                    );
+                match self.media_move {
+                    Some((idx, seq)) if idx == i => {
+                        let (hl, base) = (p.list_hover, p.surface);
+                        out.push(
+                            row.with_animation(
+                                ("media-moved", seq as usize),
+                                Animation::new(Duration::from_millis(450)),
+                                move |row, delta| row.bg(theme::mix(hl, base, delta)),
+                            )
+                            .into_any_element(),
+                        );
+                    }
+                    _ => out.push(row.into_any_element()),
+                }
+            }
+        }
+
+        // "Running now" header with a manual refresh (the detected list is
+        // cached at open, so a player started since then needs a refresh).
+        out.push(
+            div()
+                .pt(px(12.))
+                .pb(px(4.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(div().ts(12., 16.).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t("settings.media.detected")))
+                .child({
+                    let refreshing = self.media_refreshing;
+                    let icon = ui::icon("refresh-cw", 13., p.foreground);
+                    let icon = if refreshing {
+                        icon.with_animation("media-spin", Animation::new(Duration::from_millis(800)).repeat(), |icon, delta| {
+                            icon.with_transformation(Transformation::rotate(radians(delta * std::f32::consts::TAU)))
+                        })
+                        .into_any_element()
+                    } else {
+                        icon.into_any_element()
+                    };
+                    let btn = ui::button("media-refresh", ButtonKind::Secondary, p).child(icon).child(t("settings.media.refresh"));
+                    if refreshing {
+                        btn.opacity(0.6).into_any_element()
+                    } else {
+                        btn.on_click(cx.listener(|this, _, _, cx| this.refresh_media_detected(cx))).into_any_element()
+                    }
+                })
+                .into_any_element(),
+        );
+        if detected.is_empty() {
+            out.push(div().py(px(8.)).ts(13., 18.).text_color(p.muted).child(t("settings.media.nothing_running")).into_any_element());
+        } else {
+            for (i, player) in detected.into_iter().enumerate() {
+                let target = player.clone();
+                out.push(
+                    setting_row(44., i == 0, &player.label, None, p)
+                        .child(
+                            ui::button(("media-add", i), ButtonKind::Primary, p)
+                                .child(ui::icon("plus", 14., p.accent_fg))
+                                .child(t("settings.media.add"))
+                                .on_click(cx.listener(move |this, _, _, cx| this.add_media_target(target.clone(), cx))),
+                        )
+                        .into_any_element(),
+                );
+            }
+        }
+        out
+    }
+
     fn about_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let config_path = cx.global::<Daemon>().paths.settings_file();
         let config_dir = config_path.parent().map(|d| d.to_path_buf());
@@ -1106,6 +1373,10 @@ impl Render for SettingsView {
         if is_implemented(ToolId::Battery) {
             starts.push((ToolId::Battery, first + sections.len()));
             sections.extend(self.battery_section(p, cx));
+        }
+        if is_implemented(ToolId::Media) {
+            starts.push((ToolId::Media, first + sections.len()));
+            sections.extend(self.media_section(p, cx));
         }
         sections.extend(self.about_section(p, cx));
         if let Some(tool) = self.scroll_to.take()

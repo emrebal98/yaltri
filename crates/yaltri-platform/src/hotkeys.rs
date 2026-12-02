@@ -11,17 +11,18 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Result, anyhow};
-use global_hotkey::hotkey::HotKey;
+use global_hotkey::hotkey::{Code, HotKey};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use yaltri_core::settings::normalize_hotkey;
-use yaltri_core::{Command, ToolId};
+use yaltri_core::{Command, MediaAction, ToolId};
 
 use crate::CommandSender;
+use crate::media;
 
 pub struct Hotkeys {
     manager: GlobalHotKeyManager,
     registered: Vec<HotKey>,
-    by_id: Arc<Mutex<HashMap<u32, ToolId>>>,
+    by_id: Arc<Mutex<HashMap<u32, Command>>>,
     #[cfg(windows)]
     tx: CommandSender,
     /// Started on first use; serves the shortcuts registration refused.
@@ -50,7 +51,7 @@ pub enum HotkeyErrorKind {
 impl Hotkeys {
     pub fn new(tx: CommandSender) -> Result<Self> {
         let manager = GlobalHotKeyManager::new().map_err(|e| anyhow!("global hotkeys unavailable: {e}"))?;
-        let by_id: Arc<Mutex<HashMap<u32, ToolId>>> = Arc::default();
+        let by_id: Arc<Mutex<HashMap<u32, Command>>> = Arc::default();
         let lookup = by_id.clone();
         #[cfg(windows)]
         let hook_tx = tx.clone();
@@ -58,9 +59,9 @@ impl Hotkeys {
             if event.state != HotKeyState::Pressed {
                 return;
             }
-            let tool = lookup.lock().ok().and_then(|m| m.get(&event.id).copied());
-            if let Some(tool) = tool {
-                let _ = tx.unbounded_send(Command::Toggle(tool));
+            let command = lookup.lock().ok().and_then(|m| m.get(&event.id).copied());
+            if let Some(command) = command {
+                let _ = tx.unbounded_send(command);
             }
         }));
         Ok(Self {
@@ -76,7 +77,7 @@ impl Hotkeys {
 
     /// Replaces all registrations with `bindings`. Returns the bindings that
     /// failed (bad syntax, or the combination is held by another program).
-    pub fn apply(&mut self, bindings: &[(ToolId, String)]) -> Vec<HotkeyError> {
+    pub fn apply(&mut self, bindings: &[(ToolId, Command, String)]) -> Vec<HotkeyError> {
         for hk in self.registered.drain(..) {
             if let Err(e) = self.manager.unregister(hk) {
                 tracing::warn!(%e, "unregistering hotkey failed");
@@ -85,8 +86,8 @@ impl Hotkeys {
         let mut map = HashMap::new();
         let mut errors = Vec::new();
         #[cfg(windows)]
-        let mut hooked: Vec<(crate::hookkeys::Combo, ToolId)> = Vec::new();
-        for (tool, spec) in bindings {
+        let mut hooked: Vec<(crate::hookkeys::Combo, ToolId, Command)> = Vec::new();
+        for (tool, command, spec) in bindings {
             if spec.trim().is_empty() {
                 continue;
             }
@@ -105,7 +106,7 @@ impl Hotkeys {
             match self.manager.register(hk) {
                 Ok(()) => {
                     tracing::debug!(%tool, spec, "hotkey registered");
-                    map.insert(hk.id(), *tool);
+                    map.insert(hk.id(), *command);
                     self.registered.push(hk);
                 }
                 Err(e) => {
@@ -113,7 +114,7 @@ impl Hotkeys {
                     #[cfg(windows)]
                     if let Some(combo) = crate::hookkeys::combo_from_spec(spec) {
                         tracing::debug!(%tool, spec, "shortcut is reserved elsewhere; using keyboard hook");
-                        hooked.push((combo, *tool));
+                        hooked.push((combo, *tool, *command));
                         continue;
                     }
                     errors.push(HotkeyError { tool: *tool, kind: HotkeyErrorKind::InUse });
@@ -129,7 +130,7 @@ impl Hotkeys {
     }
 
     #[cfg(windows)]
-    fn set_hooked(&mut self, hooked: Vec<(crate::hookkeys::Combo, ToolId)>, errors: &mut Vec<HotkeyError>) {
+    fn set_hooked(&mut self, hooked: Vec<(crate::hookkeys::Combo, ToolId, Command)>, errors: &mut Vec<HotkeyError>) {
         if hooked.is_empty() {
             if let Some(hook) = &self.hook {
                 hook.set_bindings(Vec::new());
@@ -142,14 +143,14 @@ impl Hotkeys {
                 Err(e) => {
                     tracing::warn!("keyboard hook unavailable: {e:#}");
                     errors.extend(
-                        hooked.iter().map(|(_, tool)| HotkeyError { tool: *tool, kind: HotkeyErrorKind::InUse }),
+                        hooked.iter().map(|(_, tool, _)| HotkeyError { tool: *tool, kind: HotkeyErrorKind::InUse }),
                     );
                     return;
                 }
             }
         }
         if let Some(hook) = &self.hook {
-            hook.set_bindings(hooked);
+            hook.set_bindings(hooked.into_iter().map(|(combo, _, cmd)| (combo, cmd)).collect());
         }
     }
 }
@@ -157,6 +158,14 @@ impl Hotkeys {
 /// Accepts user-friendly input (`Win+Shift+C`, `space + alt`) and converts it
 /// to global-hotkey's strict `MODS+KEY` syntax.
 pub fn parse(spec: &str) -> Result<HotKey> {
+    if let Some(action) = media::action_for_spec(spec) {
+        let code = match action {
+            MediaAction::PlayPause => Code::MediaPlayPause,
+            MediaAction::Next => Code::MediaTrackNext,
+            MediaAction::Previous => Code::MediaTrackPrevious,
+        };
+        return Ok(HotKey::new(None, code));
+    }
     let normalized = normalize_hotkey(spec);
     normalized
         .parse::<HotKey>()
@@ -174,5 +183,13 @@ mod tests {
         assert!(parse("space + alt").is_ok());
         assert_eq!(parse("Alt+Space").unwrap(), parse("space+ALT").unwrap());
         assert!(parse("Alt+Nope").is_err());
+    }
+
+    #[test]
+    fn parses_media_capture_specs() {
+        assert!(parse(media::SPEC_PLAY_PAUSE).is_ok());
+        assert!(parse(media::SPEC_NEXT).is_ok());
+        assert!(parse(media::SPEC_PREVIOUS).is_ok());
+        assert_ne!(parse(media::SPEC_PLAY_PAUSE).unwrap(), parse(media::SPEC_NEXT).unwrap());
     }
 }

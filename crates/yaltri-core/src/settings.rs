@@ -20,6 +20,7 @@ pub struct Settings {
     pub games: GamesSettings,
     pub picker: PickerSettings,
     pub battery: BatterySettings,
+    pub media: MediaSettings,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,6 +106,38 @@ pub struct BatterySettings {
     pub enabled: bool,
 }
 
+/// One target media player in the priority list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaTarget {
+    /// Platform-stable id matched against a live session (MPRIS normalized
+    /// bus suffix on Linux, SMTC `SourceAppUserModelId` on Windows).
+    pub id: String,
+    /// Friendly name shown in Settings.
+    pub label: String,
+}
+
+/// Media player control. Off by default. Two independent control paths:
+/// an own Yaltri shortcut and/or capturing the physical media keys; both
+/// route to the first running player in `targets`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MediaSettings {
+    pub enabled: bool,
+    /// Own shortcut for play-pause. Empty = none.
+    pub hotkey: String,
+    /// Own shortcut for next. Empty = none.
+    pub next_hotkey: String,
+    /// Own shortcut for previous. Empty = none.
+    pub prev_hotkey: String,
+    /// Also intercept the physical media keys and route them to `targets`.
+    pub capture_media_keys: bool,
+    /// When true, control whichever listed player is currently playing rather
+    /// than strictly the top running one. Off by default (strict priority).
+    pub prefer_playing: bool,
+    /// Ordered priority list of target players.
+    pub targets: Vec<MediaTarget>,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -115,6 +148,7 @@ impl Default for Settings {
             games: GamesSettings::default(),
             picker: PickerSettings::default(),
             battery: BatterySettings::default(),
+            media: MediaSettings::default(),
         }
     }
 }
@@ -219,6 +253,7 @@ impl Settings {
             ToolId::Launcher => self.launcher.enabled,
             ToolId::Picker => self.picker.enabled,
             ToolId::Battery => self.battery.enabled,
+            ToolId::Media => self.media.enabled,
         }
     }
 
@@ -227,14 +262,18 @@ impl Settings {
             ToolId::Launcher => self.launcher.enabled = enabled,
             ToolId::Picker => self.picker.enabled = enabled,
             ToolId::Battery => self.battery.enabled = enabled,
+            ToolId::Media => self.media.enabled = enabled,
         }
     }
 
+    /// The tool's primary own-shortcut. For Media this is the play-pause
+    /// shortcut; next/prev live on `MediaSettings` directly.
     pub fn hotkey(&self, tool: ToolId) -> &str {
         match tool {
             ToolId::Launcher => &self.launcher.hotkey,
             ToolId::Picker => &self.picker.hotkey,
             ToolId::Battery => "",
+            ToolId::Media => &self.media.hotkey,
         }
     }
 
@@ -243,6 +282,7 @@ impl Settings {
             ToolId::Launcher => self.launcher.hotkey = hotkey,
             ToolId::Picker => self.picker.hotkey = hotkey,
             ToolId::Battery => {}
+            ToolId::Media => self.media.hotkey = hotkey,
         }
     }
 
@@ -361,6 +401,36 @@ mod tests {
         assert_eq!(s.hotkey(ToolId::Battery), "");
         s.set_enabled(ToolId::Battery, true);
         assert!(s.hotkey_conflicts().is_empty());
+    }
+
+    #[test]
+    fn media_is_off_by_default_and_round_trips() {
+        let d = MediaSettings::default();
+        assert!(!d.enabled);
+        assert!(!d.capture_media_keys);
+        assert!(!d.prefer_playing);
+        assert!(d.targets.is_empty());
+
+        let mut s = Settings::default();
+        s.media.enabled = true;
+        s.media.hotkey = "Super+Shift+P".into();
+        s.media.capture_media_keys = true;
+        s.media.targets = vec![
+            MediaTarget { id: "spotify".into(), label: "Spotify".into() },
+            MediaTarget { id: "chromium".into(), label: "Chromium".into() },
+        ];
+        let text = toml::to_string_pretty(&s).unwrap();
+        assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);
+    }
+
+    #[test]
+    fn media_enabled_and_hotkey_wire_through_tool_id() {
+        let mut s = Settings::default();
+        assert!(!s.is_enabled(ToolId::Media));
+        s.set_enabled(ToolId::Media, true);
+        assert!(s.is_enabled(ToolId::Media));
+        s.set_hotkey(ToolId::Media, "Super+Shift+P".into());
+        assert_eq!(s.hotkey(ToolId::Media), "Super+Shift+P");
     }
 
     #[test]

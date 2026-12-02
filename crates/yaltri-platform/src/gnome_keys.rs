@@ -20,6 +20,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use yaltri_core::MediaAction;
 
 const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
 const CUSTOM_SCHEMA: &str = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding";
@@ -46,7 +47,7 @@ pub fn available() -> bool {
 }
 
 /// Wait between rewriting our custom shortcuts and giving keys back.
-const GIVE_BACK_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
+pub const GIVE_BACK_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Schemas whose keys are lists of accelerators.
 const SCHEMAS: [&str; 4] = [
@@ -68,12 +69,18 @@ pub struct Taken {
 pub struct GnomeKeys {
     file: PathBuf,
     taken: Vec<Taken>,
+    /// Keys to keep (not give back) at the next deferred give-back; the most
+    /// recent `apply_bind_only` wins. See `give_back_deferred`.
+    pending_wanted: Vec<Combo>,
+    /// Bumped on every `apply_bind_only`, so a stale scheduled give-back from
+    /// an earlier apply knows to do nothing.
+    giveback_gen: u64,
 }
 
 impl GnomeKeys {
     pub fn load(file: PathBuf) -> Self {
         let taken = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self { file, taken }
+        Self { file, taken, pending_wanted: Vec::new(), giveback_gen: 0 }
     }
 
     /// Makes `bindings` our only GNOME custom shortcuts: frees their keys
@@ -87,9 +94,40 @@ impl GnomeKeys {
         let wanted: Vec<Combo> = bindings.iter().filter_map(|b| Combo::from_spec(&b.spec)).collect();
         self.take(&wanted);
         let failed = self.bind(bindings);
-        self.give_back(&wanted);
+        self.give_back(&wanted, true);
         self.save();
         failed
+    }
+
+    /// Takes keys and binds our shortcuts now, but does NOT give anything back
+    /// yet (that blocks for the give-back delay). Returns the ids that failed;
+    /// the caller schedules [`give_back_deferred`] after [`GIVE_BACK_DELAY`],
+    /// passing the generation from [`giveback_generation`].
+    pub fn apply_bind_only(&mut self, bindings: &[Binding]) -> Vec<String> {
+        let wanted: Vec<Combo> = bindings.iter().filter_map(|b| Combo::from_spec(&b.spec)).collect();
+        self.take(&wanted);
+        let failed = self.bind(bindings);
+        self.pending_wanted = wanted;
+        self.giveback_gen += 1;
+        self.save();
+        failed
+    }
+
+    /// The generation of the latest `apply_bind_only`, to pass to
+    /// `give_back_deferred` so superseded give-backs are skipped.
+    pub fn giveback_generation(&self) -> u64 {
+        self.giveback_gen
+    }
+
+    /// Gives back keys taken by `apply_bind_only` that the latest apply no
+    /// longer wants. A no-op if a newer `apply_bind_only` has run since.
+    pub fn give_back_deferred(&mut self, generation: u64) {
+        if generation != self.giveback_gen {
+            return;
+        }
+        let wanted = std::mem::take(&mut self.pending_wanted);
+        self.give_back(&wanted, false);
+        self.save();
     }
 
     /// Removes our custom shortcuts and gives everything back (on quit).
@@ -97,7 +135,7 @@ impl GnomeKeys {
         self.apply(&[]);
     }
 
-    fn give_back(&mut self, wanted: &[Combo]) {
+    fn give_back(&mut self, wanted: &[Combo], wait: bool) {
         let (keep, give_back): (Vec<Taken>, Vec<Taken>) = std::mem::take(&mut self.taken)
             .into_iter()
             .partition(|t| Combo::from_accel(&t.accel).is_some_and(|c| wanted.contains(&c)));
@@ -106,8 +144,11 @@ impl GnomeKeys {
             return;
         }
         // Our custom shortcut changes reach the shell over D-Bus; let it
-        // release the keys first or it refuses its own shortcut.
-        std::thread::sleep(GIVE_BACK_DELAY);
+        // release the keys first or it refuses its own shortcut. The deferred
+        // path has already waited, so only the blocking path sleeps.
+        if wait {
+            std::thread::sleep(GIVE_BACK_DELAY);
+        }
         for t in give_back {
             match give_back_one(&t) {
                 Ok(()) => tracing::info!(schema = t.schema, key = t.key, accel = t.accel, "gave shortcut back to GNOME"),
@@ -223,8 +264,23 @@ fn is_ours(path: &str) -> bool {
     path.strip_prefix(CUSTOM_DIR).is_some_and(|rest| rest.starts_with(OUR_PREFIX))
 }
 
+/// The GNOME/X11 accelerator name for a media-capture spec token, e.g.
+/// `MediaPlayPause` -> `XF86AudioPlay`. This matches the accelerators
+/// `gnome-settings-daemon`'s media-keys plugin uses, so taking them frees the
+/// built-in binding before our custom shortcut claims it.
+fn xf86_for_media(spec: &str) -> Option<&'static str> {
+    crate::media::action_for_spec(spec).map(|a| match a {
+        MediaAction::PlayPause => "XF86AudioPlay",
+        MediaAction::Next => "XF86AudioNext",
+        MediaAction::Previous => "XF86AudioPrev",
+    })
+}
+
 /// `Super+Space` -> `<Super>space`, the form GNOME's settings take.
 pub(crate) fn accel_from_spec(spec: &str) -> Option<String> {
+    if let Some(name) = xf86_for_media(spec) {
+        return Some(name.to_owned());
+    }
     let mut parts: Vec<&str> = spec.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
     let key = parts.pop()?;
     let mut accel = String::new();
@@ -306,6 +362,9 @@ struct Combo {
 
 impl Combo {
     fn from_spec(spec: &str) -> Option<Self> {
+        if let Some(name) = xf86_for_media(spec) {
+            return Some(Self { mods: BTreeSet::new(), key: normalize_key(name) });
+        }
         let mut parts: Vec<&str> = spec.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
         let key = parts.pop()?;
         let mods = parts.into_iter().map(modifier).collect::<Option<_>>()?;
@@ -392,6 +451,15 @@ mod tests {
 
     fn same(spec: &str, accel: &str) -> bool {
         Combo::from_spec(spec).unwrap() == Combo::from_accel(accel).unwrap()
+    }
+
+    #[test]
+    fn maps_media_capture_specs_to_xf86_accelerators() {
+        assert_eq!(accel_from_spec("MediaPlayPause").as_deref(), Some("XF86AudioPlay"));
+        assert_eq!(accel_from_spec("MediaNext").as_deref(), Some("XF86AudioNext"));
+        // A custom shortcut on XF86AudioPlay matches gsd's built-in binding,
+        // so `take` frees it before ours claims it.
+        assert!(same("MediaPlayPause", "XF86AudioPlay"));
     }
 
     #[test]

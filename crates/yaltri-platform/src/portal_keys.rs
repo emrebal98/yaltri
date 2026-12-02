@@ -185,4 +185,10 @@ mod tests {
         assert_eq!(trigger_from_spec(""), None);
         assert_eq!(trigger_from_spec("Super+Nonsense"), None);
     }
+
+    #[test]
+    fn converts_media_capture_specs_to_triggers() {
+        assert_eq!(trigger_from_spec("MediaPlayPause").as_deref(), Some("XF86AudioPlay"));
+        assert_eq!(trigger_from_spec("MediaNext").as_deref(), Some("XF86AudioNext"));
+    }
 }
