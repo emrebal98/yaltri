@@ -50,6 +50,13 @@ jobs:
         with:
           components: clippy
 
+      # Link with mold on Linux: the test step links many binaries that pull
+      # in all of GPUI, and mold links them several times faster than the
+      # default linker. The action makes mold the system linker, so it works
+      # with the runner's GCC 11 (which has no -fuse-ld=mold).
+      - uses: rui314/setup-mold@v1
+        if: runner.os == 'Linux'
+
       # Only main saves (pull requests restore main's): each saved cache is
       # 1-1.5 GB, and per-PR copies filled the repo's 10 GB cache quota.
       - uses: Swatinem/rust-cache@v2
