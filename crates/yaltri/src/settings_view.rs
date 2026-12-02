@@ -1,6 +1,6 @@
 //! Settings window: one section per tool (its master switch in the header,
-//! everything that belongs to it in one card), then "About". Shortcuts and
-//! master switches apply at once; the rest is staged until "Save".
+//! everything that belongs to it in one card), then "About". Every setting
+//! applies and is saved as you change it; there is no Save button.
 
 use std::time::{Duration, SystemTime};
 
@@ -535,7 +535,7 @@ impl SettingsView {
                 .child(div().flex_none().text_size(px(12.)).text_color(color).child(text))
                 .child(ui::switch(("game", ix), on, p).on_click(cx.listener(move |this, _, _, cx| {
                     launcher.set_in(&mut this.games, !on);
-                    cx.notify();
+                    this.save(cx);
                 })))
         });
         let games_block = div()
@@ -557,13 +557,13 @@ impl SettingsView {
             .child(setting_row(44., true, t("settings.sources.apps"), None, p).child(
                 ui::switch("apps-enabled", apps_on, p).on_click(cx.listener(move |this, _, _, cx| {
                     this.apps_enabled = !apps_on;
-                    cx.notify();
+                    this.save(cx);
                 })),
             ))
             .child(setting_row(44., false, t("settings.sources.files"), None, p).child(
                 ui::switch("files-enabled", files_on, p).on_click(cx.listener(move |this, _, _, cx| {
                     this.files_enabled = !files_on;
-                    cx.notify();
+                    this.save(cx);
                 })),
             ))
             .child(
@@ -1147,25 +1147,7 @@ impl Render for SettingsView {
             })
         });
 
-        let footer = div()
-            .h(px(56.))
-            .flex_none()
-            .pl(px(24.))
-            .pr(px(16.))
-            .flex()
-            .items_center()
-            .justify_end()
-            .border_t_1()
-            .border_color(p.border)
-            .rounded_b(px(ui::FRAME_INNER_RADIUS))
-            .bg(p.background)
-            .child(
-                ui::button("save", ButtonKind::Primary, p)
-                    .px(px(16.))
-                    .child(t("settings.save"))
-                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
-            );
-
+        // Every setting saves as you change it, so there is no Save button.
         let body = div()
             .relative()
             .flex_1()
@@ -1175,7 +1157,6 @@ impl Render for SettingsView {
             .border_t_1()
             .border_color(p.border)
             .child(scroll)
-            .child(footer)
             .children(toast);
 
         // The system title (taskbar, Alt+Tab) follows a language change too.
