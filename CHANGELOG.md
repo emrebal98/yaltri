@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/emrebal98/yaltri/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **media:** media player control tool ([#68](https://github.com/emrebal98/yaltri/issues/68)) ([7692a27](https://github.com/emrebal98/yaltri/commit/7692a27837c1a1d3e03200f7430ef2d2d752e09d))
+* **settings:** save search sources live and drop the save button ([#69](https://github.com/emrebal98/yaltri/issues/69)) ([d27ee85](https://github.com/emrebal98/yaltri/commit/d27ee8521adceaff17fc2fb03e5f07a7a8e4e0a1))
+
 ## [0.6.0](https://github.com/emrebal98/yaltri/compare/v0.5.3...v0.6.0) (2026-11-21)
 
 
