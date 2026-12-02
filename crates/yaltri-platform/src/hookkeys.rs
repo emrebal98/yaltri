@@ -23,7 +23,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 use yaltri_core::settings::normalize_hotkey;
-use yaltri_core::{Command, ToolId};
+use yaltri_core::Command;
 
 use crate::CommandSender;
 
@@ -97,7 +97,7 @@ fn vk_for(key: &str) -> Option<u32> {
     Some(vk)
 }
 
-static BINDINGS: Mutex<Vec<(Combo, ToolId)>> = Mutex::new(Vec::new());
+static BINDINGS: Mutex<Vec<(Combo, Command)>> = Mutex::new(Vec::new());
 static SENDER: Mutex<Option<CommandSender>> = Mutex::new(None);
 /// Key whose press we swallowed, so its auto-repeat and release are
 /// swallowed too. 0 = none.
@@ -136,7 +136,7 @@ impl HookThread {
         Ok(Self { thread_id })
     }
 
-    pub fn set_bindings(&self, bindings: Vec<(Combo, ToolId)>) {
+    pub fn set_bindings(&self, bindings: Vec<(Combo, Command)>) {
         *BINDINGS.lock().unwrap() = bindings;
     }
 }
@@ -155,7 +155,7 @@ fn pressed(vk: i32) -> bool {
 }
 
 /// Which binding (if any) a key press triggers, given the held modifiers.
-fn matching(bindings: &[(Combo, ToolId)], vk: u32, held: Combo) -> Option<(Combo, ToolId)> {
+fn matching(bindings: &[(Combo, Command)], vk: u32, held: Combo) -> Option<(Combo, Command)> {
     bindings
         .iter()
         .find(|(c, _)| c.vk == vk && c.ctrl == held.ctrl && c.alt == held.alt && c.shift == held.shift && c.win == held.win)
@@ -204,7 +204,7 @@ fn handle(message: u32, info: &KBDLLHOOKSTRUCT) -> Option<bool> {
                 win: pressed(0x5B) || pressed(0x5C),
                 vk,
             };
-            let (combo, tool) = matching(&bindings, vk, held)?;
+            let (combo, command) = matching(&bindings, vk, held)?;
             drop(bindings);
             if combo.win {
                 inject_dummy();
@@ -213,7 +213,7 @@ fn handle(message: u32, info: &KBDLLHOOKSTRUCT) -> Option<bool> {
             if let Ok(sender) = SENDER.try_lock()
                 && let Some(tx) = sender.as_ref()
             {
-                let _ = tx.unbounded_send(Command::Toggle(tool));
+                let _ = tx.unbounded_send(command);
             }
             Some(true)
         }
@@ -228,6 +228,7 @@ fn handle(message: u32, info: &KBDLLHOOKSTRUCT) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yaltri_core::ToolId;
 
     #[test]
     fn parses_specs_into_combos() {
@@ -247,9 +248,10 @@ mod tests {
     #[test]
     fn matches_only_the_exact_modifier_set() {
         let combo = combo_from_spec("Win+Shift+C").unwrap();
-        let bindings = [(combo, ToolId::Picker)];
+        let cmd = Command::Toggle(ToolId::Picker);
+        let bindings = [(combo, cmd)];
         let held = |ctrl, shift, win| Combo { ctrl, alt: false, shift, win, vk: 0x43 };
-        assert_eq!(matching(&bindings, 0x43, held(false, true, true)).map(|b| b.1), Some(ToolId::Picker));
+        assert_eq!(matching(&bindings, 0x43, held(false, true, true)).map(|b| b.1), Some(cmd));
         assert!(matching(&bindings, 0x43, held(false, false, true)).is_none(), "Win+C is not Win+Shift+C");
         assert!(matching(&bindings, 0x43, held(true, true, true)).is_none(), "extra Ctrl");
         assert!(matching(&bindings, 0x44, held(false, true, true)).is_none(), "other key");
