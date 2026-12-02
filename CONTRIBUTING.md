@@ -63,8 +63,11 @@ To add one, copy `README.md`, translate it, and add a link to the language line 
 - Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org), all lowercase:
   `type(scope): summary`, for example `feat(launcher): filter results by kind` or `fix(tray): follow the system theme`.
   Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`, `chore`. The scope is the area: `launcher`, `picker`, `settings`, `tray`, `files`, `apps`…
-- CI (clippy + tests on Windows and Linux) runs on pull requests; a lint job checks the PR title and commit subjects.
-- Turn on the local check once per clone, so a wrong commit message is refused right away:
+- Rust is formatted with `rustfmt` (run `cargo fmt`). CI checks it with a pinned `rustfmt` version (see the
+  `rustfmt` job in `.github/workflows/ci.yml`); run the same `cargo fmt` locally so the check passes.
+- CI (rustfmt + clippy + tests on Windows and Linux) runs on pull requests; a lint job checks the PR title and
+  commit subjects.
+- Turn on the local hooks once per clone, so a wrong commit message or unformatted code is refused right away:
   ```sh
   git config core.hooksPath .githooks
   ```
