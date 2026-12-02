@@ -566,18 +566,31 @@ impl Daemon {
 impl Daemon {
     /// (Re)creates search sources to match settings. The file indexer is only
     /// restarted when its scope changed; the apps provider is kept once started.
+    /// Stops the file indexer off the UI thread. Dropping it waits (up to a
+    /// few seconds) for its final snapshot save, which would freeze the
+    /// settings window when the Files source is switched off. The snapshot
+    /// is written to a temp file and renamed, so a new indexer starting
+    /// meanwhile reads either the old or the new file, never a partial one.
+    fn stop_file_indexer(&mut self) {
+        if let Some((_, indexer)) = self.files.take() {
+            // If the thread cannot start, the closure (and the indexer) is
+            // dropped right here instead: the old, blocking behaviour.
+            let _ = std::thread::Builder::new().name("yaltri-index-stop".into()).spawn(move || drop(indexer));
+        }
+    }
+
     fn rebuild_search(&mut self) {
-        let files = &self.settings.files;
+        let files = self.settings.files.clone();
         if files.files_enabled {
-            let scope = Scope::from_settings(files);
+            let scope = Scope::from_settings(&files);
             if self.files.as_ref().map(|(s, _)| s) != Some(&scope) {
-                self.files = None; // stop the old indexer first
+                self.stop_file_indexer();
                 tracing::info!(roots = ?scope.roots, "starting file indexer");
                 let indexer = FileIndexer::start(scope.clone(), self.paths.file_index());
                 self.files = Some((scope, indexer));
             }
         } else {
-            self.files = None;
+            self.stop_file_indexer();
         }
         if files.apps_enabled && self.apps.is_none() {
             self.apps = Some(Arc::new(AppsProvider::start(self.paths.data_dir.join("icons"), self.settings.games.clone())));
