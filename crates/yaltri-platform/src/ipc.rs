@@ -23,7 +23,9 @@ fn socket_name() -> io::Result<Name<'static>> {
         .or_else(|_| std::env::var("USER"))
         .unwrap_or_else(|_| "default".into());
     let user: String = user.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    format!("yaltri-{user}.sock").to_ns_name::<GenericNamespaced>().map(|n| n.into_owned())
+    format!("yaltri-{user}.sock")
+        .to_ns_name::<GenericNamespaced>()
+        .map(|n| n.into_owned())
 }
 
 /// Outcome of trying to reach an already running daemon.
@@ -40,7 +42,12 @@ pub fn send_to_daemon(cmd: Option<Command>) -> Result<Delivery> {
     let name = socket_name()?;
     let stream = match Stream::connect(name) {
         Ok(s) => s,
-        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
             return Ok(Delivery::NoDaemon);
         }
         Err(e) => return Err(e).context("connecting to running yaltri"),
@@ -88,7 +95,12 @@ pub fn quit_daemon(timeout: std::time::Duration) -> Result<()> {
 /// as an exiting daemon does with the connections still queued for it.
 fn dropped_by_peer(e: &anyhow::Error) -> bool {
     e.downcast_ref::<io::Error>().is_some_and(|e| {
-        matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe | io::ErrorKind::UnexpectedEof)
+        matches!(
+            e.kind(),
+            io::ErrorKind::ConnectionReset
+                | io::ErrorKind::BrokenPipe
+                | io::ErrorKind::UnexpectedEof
+        )
     })
 }
 
@@ -110,23 +122,25 @@ pub fn serve(tx: CommandSender) -> Result<()> {
         .create_sync()
         .context("binding IPC socket")?;
 
-    thread::Builder::new().name("yaltri-ipc".into()).spawn(move || {
-        for conn in listener.incoming() {
-            let conn = match conn {
-                Ok(c) => c,
-                Err(e) => {
-                    tracing::warn!(%e, "ipc accept failed");
-                    continue;
+    thread::Builder::new()
+        .name("yaltri-ipc".into())
+        .spawn(move || {
+            for conn in listener.incoming() {
+                let conn = match conn {
+                    Ok(c) => c,
+                    Err(e) => {
+                        tracing::warn!(%e, "ipc accept failed");
+                        continue;
+                    }
+                };
+                if let Err(e) = handle(conn, &tx) {
+                    tracing::warn!(%e, "ipc connection failed");
                 }
-            };
-            if let Err(e) = handle(conn, &tx) {
-                tracing::warn!(%e, "ipc connection failed");
+                if tx.is_closed() {
+                    break;
+                }
             }
-            if tx.is_closed() {
-                break;
-            }
-        }
-    })?;
+        })?;
     Ok(())
 }
 
@@ -156,12 +170,21 @@ mod tests {
 
     #[test]
     fn a_dropped_connection_means_the_daemon_is_leaving() {
-        for kind in [io::ErrorKind::ConnectionReset, io::ErrorKind::BrokenPipe, io::ErrorKind::UnexpectedEof] {
+        for kind in [
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::BrokenPipe,
+            io::ErrorKind::UnexpectedEof,
+        ] {
             assert!(dropped_by_peer(&io::Error::from(kind).into()), "{kind:?}");
         }
-        let wrapped = anyhow::Error::from(io::Error::from(io::ErrorKind::ConnectionReset)).context("pinging");
+        let wrapped =
+            anyhow::Error::from(io::Error::from(io::ErrorKind::ConnectionReset)).context("pinging");
         assert!(dropped_by_peer(&wrapped));
-        assert!(!dropped_by_peer(&io::Error::from(io::ErrorKind::PermissionDenied).into()));
-        assert!(!dropped_by_peer(&anyhow::anyhow!("daemon rejected command: err x")));
+        assert!(!dropped_by_peer(
+            &io::Error::from(io::ErrorKind::PermissionDenied).into()
+        ));
+        assert!(!dropped_by_peer(&anyhow::anyhow!(
+            "daemon rejected command: err x"
+        )));
     }
 }

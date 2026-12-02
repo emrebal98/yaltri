@@ -24,9 +24,17 @@ fn start_menu_dirs() -> Vec<PathBuf> {
 /// Shortcuts that are not apps a person wants to launch.
 fn is_noise(name: &str) -> bool {
     let lower = name.to_lowercase();
-    ["uninstall", "kaldır", "readme", "release notes", "documentation", "help", "license"]
-        .iter()
-        .any(|w| lower.contains(w))
+    [
+        "uninstall",
+        "kaldır",
+        "readme",
+        "release notes",
+        "documentation",
+        "help",
+        "license",
+    ]
+    .iter()
+    .any(|w| lower.contains(w))
 }
 
 pub fn start_menu_apps() -> Vec<App> {
@@ -38,7 +46,9 @@ pub fn start_menu_apps() -> Vec<App> {
 }
 
 fn collect(dir: &Path, out: &mut Vec<App>) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in read.flatten() {
         let path = e.path();
         if path.is_dir() {
@@ -49,14 +59,19 @@ fn collect(dir: &Path, out: &mut Vec<App>) {
         if !matches!(ext.as_deref(), Some("lnk" | "url" | "appref-ms")) {
             continue;
         }
-        let Some(name) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else { continue };
+        let Some(name) = path.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+            continue;
+        };
         if is_noise(&name) {
             continue;
         }
         out.push(App {
             name,
             keywords: Vec::new(),
-            location: path.parent().map(|p| p.display().to_string()).unwrap_or_default(),
+            location: path
+                .parent()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
             action: ItemAction::Open(path),
             icon: None,
             icon_from: None,
@@ -145,7 +160,11 @@ fn parse_start_apps(json: &str) -> Vec<App> {
         .map(|a| {
             let url = format!("shell:AppsFolder\\{}", a.app_id);
             let family = a.app_id.split('!').next().unwrap_or_default();
-            match listing.games.iter().find(|g| g.package_family.eq_ignore_ascii_case(family)) {
+            match listing
+                .games
+                .iter()
+                .find(|g| g.package_family.eq_ignore_ascii_case(family))
+            {
                 Some(g) => xbox_game(a, g, url),
                 None => App {
                     location: "Microsoft Store".into(),
@@ -175,7 +194,11 @@ fn xbox_game(entry: StartApp, game: &XboxGame, url: String) -> App {
     if !entry.name.eq_ignore_ascii_case(&title) {
         keywords.push(entry.name.clone());
     }
-    let logo = game.logo.as_deref().map(std::path::PathBuf::from).filter(|p| p.is_file());
+    let logo = game
+        .logo
+        .as_deref()
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_file());
     App {
         name: title,
         keywords,
@@ -200,7 +223,9 @@ mod tests {
         assert_eq!(apps[0].name, "Hesap Makinesi");
         assert_eq!(
             apps[0].action,
-            ItemAction::OpenUrl("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into())
+            ItemAction::OpenUrl(
+                "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into()
+            )
         );
         assert!(apps[0].launcher.is_none());
         assert!(parse_start_apps("garbage").is_empty());
@@ -215,11 +240,22 @@ mod tests {
         let pal = apps.iter().find(|a| a.launcher.is_some()).unwrap();
         assert_eq!(pal.name, "Palworld");
         assert_eq!(pal.location, "Xbox");
-        assert!(pal.keywords.iter().any(|k| k == "Pal"), "short Start name stays searchable");
-        assert_eq!(pal.action, ItemAction::OpenUrl("shell:AppsFolder\\PocketpairInc.Palworld_ad4psfrxyesvt!AppPalShipping".into()));
+        assert!(
+            pal.keywords.iter().any(|k| k == "Pal"),
+            "short Start name stays searchable"
+        );
+        assert_eq!(
+            pal.action,
+            ItemAction::OpenUrl(
+                "shell:AppsFolder\\PocketpairInc.Palworld_ad4psfrxyesvt!AppPalShipping".into()
+            )
+        );
         // Missing logo file: fall back to the shell icon of the app.
         assert!(pal.icon.is_none() && pal.icon_from.is_some());
-        assert!(apps.iter().any(|a| a.name == "Photos" && a.launcher.is_none()));
+        assert!(
+            apps.iter()
+                .any(|a| a.name == "Photos" && a.launcher.is_none())
+        );
     }
 
     #[test]

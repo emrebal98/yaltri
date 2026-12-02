@@ -36,7 +36,13 @@ pub fn full_scan(scope: &Scope, control: &ScanControl) -> FileIndex {
 }
 
 /// Recursively adds everything below `dir` (already present as `dir_id`).
-pub fn walk_into(index: &mut FileIndex, dir_id: EntryId, dir: &Path, scope: &Scope, control: &ScanControl) {
+pub fn walk_into(
+    index: &mut FileIndex,
+    dir_id: EntryId,
+    dir: &Path,
+    scope: &Scope,
+    control: &ScanControl,
+) {
     let walker = walker(dir, scope, Speed::Fast);
 
     // jwalk yields depth-first, parents before children; `stack[d]` is the
@@ -84,8 +90,7 @@ pub(crate) fn walker(dir: &Path, scope: &Scope, speed: Speed) -> WalkDir {
         Speed::Fast => walk,
         Speed::Background => walk.parallelism(jwalk::Parallelism::RayonNewPool(4)),
     };
-    walk
-        .skip_hidden(false)
+    walk.skip_hidden(false)
         .follow_links(false)
         .sort(false)
         .min_depth(1)
@@ -184,12 +189,19 @@ pub fn resolve_dirs(index: &FileIndex, paths: &[&Path]) -> Vec<Option<EntryId>> 
 }
 
 fn key(name: &str) -> String {
-    if cfg!(windows) { name.to_lowercase() } else { name.to_owned() }
+    if cfg!(windows) {
+        name.to_lowercase()
+    } else {
+        name.to_owned()
+    }
 }
 
 fn starts_with(path: &Path, prefix: &Path) -> bool {
     if cfg!(windows) {
-        let (p, q) = (path.to_string_lossy().to_lowercase(), prefix.to_string_lossy().to_lowercase());
+        let (p, q) = (
+            path.to_string_lossy().to_lowercase(),
+            prefix.to_string_lossy().to_lowercase(),
+        );
         Path::new(&p).starts_with(Path::new(&q))
     } else {
         path.starts_with(prefix)
@@ -223,14 +235,21 @@ mod tests {
     }
 
     fn find(index: &FileIndex, q: &str) -> Vec<PathBuf> {
-        index.search(q, 10, &|_| 0).into_iter().map(|h| h.path).collect()
+        index
+            .search(q, 10, &|_| 0)
+            .into_iter()
+            .map(|h| h.path)
+            .collect()
     }
 
     #[test]
     fn full_scan_builds_tree_and_honors_excludes() {
         let root = tree("full");
         let index = full_scan(&scope(&root), &ScanControl::default());
-        assert_eq!(find(&index, "two.txt"), vec![root.join("a").join("b").join("two.txt")]);
+        assert_eq!(
+            find(&index, "two.txt"),
+            vec![root.join("a").join("b").join("two.txt")]
+        );
         assert!(find(&index, "index.js").is_empty());
         // root + a + b + one + two
         assert_eq!(index.len(), 5);
@@ -273,7 +292,10 @@ mod tests {
     fn resolve_unknown_dir_is_none() {
         let root = tree("resolve");
         let index = full_scan(&scope(&root), &ScanControl::default());
-        let got = resolve_dirs(&index, &[&root.join("a"), &root.join("nope"), Path::new("/elsewhere")]);
+        let got = resolve_dirs(
+            &index,
+            &[&root.join("a"), &root.join("nope"), Path::new("/elsewhere")],
+        );
         assert!(got[0].is_some());
         assert_eq!(&got[1..], &[None, None]);
         fs::remove_dir_all(root).unwrap();

@@ -33,7 +33,9 @@ pub fn self_install() -> Outcome {
     if cfg!(debug_assertions) {
         return Outcome::Continue;
     }
-    let Ok(exe) = std::env::current_exe() else { return Outcome::Continue };
+    let Ok(exe) = std::env::current_exe() else {
+        return Outcome::Continue;
+    };
     if install::is_installed_copy(&exe) {
         if let Err(e) = install::register(&exe, VERSION) {
             tracing::warn!("refreshing install entries failed: {e:#}");
@@ -59,7 +61,9 @@ fn install_from(exe: &Path) -> Result<()> {
     quit_running()?;
     let target = retry(|| install::copy_into_place(exe))?;
     install::register(&target, VERSION)?;
-    std::process::Command::new(&target).spawn().with_context(|| format!("starting {}", target.display()))?;
+    std::process::Command::new(&target)
+        .spawn()
+        .with_context(|| format!("starting {}", target.display()))?;
     tracing::info!(to = %target.display(), "installed");
     Ok(())
 }
@@ -93,8 +97,14 @@ pub fn uninstall(purge: bool) -> Result<()> {
         && let Ok(paths) = Paths::detect()
     {
         // `%APPDATA%\yaltri` and `%LOCALAPPDATA%\yaltri`.
-        for dir in [paths.config_dir.parent(), paths.data_dir.parent()].into_iter().flatten() {
-            if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("yaltri")) {
+        for dir in [paths.config_dir.parent(), paths.data_dir.parent()]
+            .into_iter()
+            .flatten()
+        {
+            if dir
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("yaltri"))
+            {
                 let _ = std::fs::remove_dir_all(dir);
             }
         }

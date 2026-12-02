@@ -79,8 +79,16 @@ pub struct GnomeKeys {
 
 impl GnomeKeys {
     pub fn load(file: PathBuf) -> Self {
-        let taken = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self { file, taken, pending_wanted: Vec::new(), giveback_gen: 0 }
+        let taken = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        Self {
+            file,
+            taken,
+            pending_wanted: Vec::new(),
+            giveback_gen: 0,
+        }
     }
 
     /// Makes `bindings` our only GNOME custom shortcuts: frees their keys
@@ -91,7 +99,10 @@ impl GnomeKeys {
     /// and does not retry later, so keys are taken before ours claim them
     /// and given back only after ours let go.
     pub fn apply(&mut self, bindings: &[Binding]) -> Vec<String> {
-        let wanted: Vec<Combo> = bindings.iter().filter_map(|b| Combo::from_spec(&b.spec)).collect();
+        let wanted: Vec<Combo> = bindings
+            .iter()
+            .filter_map(|b| Combo::from_spec(&b.spec))
+            .collect();
         self.take(&wanted);
         let failed = self.bind(bindings);
         self.give_back(&wanted, true);
@@ -104,7 +115,10 @@ impl GnomeKeys {
     /// the caller schedules [`give_back_deferred`] after [`GIVE_BACK_DELAY`],
     /// passing the generation from [`giveback_generation`].
     pub fn apply_bind_only(&mut self, bindings: &[Binding]) -> Vec<String> {
-        let wanted: Vec<Combo> = bindings.iter().filter_map(|b| Combo::from_spec(&b.spec)).collect();
+        let wanted: Vec<Combo> = bindings
+            .iter()
+            .filter_map(|b| Combo::from_spec(&b.spec))
+            .collect();
         self.take(&wanted);
         let failed = self.bind(bindings);
         self.pending_wanted = wanted;
@@ -151,7 +165,12 @@ impl GnomeKeys {
         }
         for t in give_back {
             match give_back_one(&t) {
-                Ok(()) => tracing::info!(schema = t.schema, key = t.key, accel = t.accel, "gave shortcut back to GNOME"),
+                Ok(()) => tracing::info!(
+                    schema = t.schema,
+                    key = t.key,
+                    accel = t.accel,
+                    "gave shortcut back to GNOME"
+                ),
                 Err(e) => {
                     tracing::warn!("giving {} back to GNOME failed: {e:#}", t.accel);
                     self.taken.push(t);
@@ -183,7 +202,11 @@ impl GnomeKeys {
                     }
                     for accel in clash {
                         tracing::info!(schema, key, accel, "took shortcut from GNOME");
-                        self.taken.push(Taken { schema: schema.into(), key: key.clone(), accel });
+                        self.taken.push(Taken {
+                            schema: schema.into(),
+                            key: key.clone(),
+                            accel,
+                        });
                     }
                 }
             }
@@ -194,7 +217,10 @@ impl GnomeKeys {
     /// others. Returns the ids that could not be set up.
     fn bind(&mut self, bindings: &[Binding]) -> Vec<String> {
         let mut failed = Vec::new();
-        let mut list = match gsettings(&["get", MEDIA_KEYS, "custom-keybindings"]).ok().and_then(|v| parse_list(v.trim())) {
+        let mut list = match gsettings(&["get", MEDIA_KEYS, "custom-keybindings"])
+            .ok()
+            .and_then(|v| parse_list(v.trim()))
+        {
             Some(list) => list,
             None => {
                 tracing::warn!("cannot read GNOME custom shortcuts");
@@ -203,8 +229,11 @@ impl GnomeKeys {
         };
         let ours: Vec<String> = bindings.iter().map(|b| custom_path(&b.id)).collect();
         // Drop ours that are no longer wanted.
-        let stale: Vec<String> =
-            list.iter().filter(|p| is_ours(p) && !ours.contains(p)).cloned().collect();
+        let stale: Vec<String> = list
+            .iter()
+            .filter(|p| is_ours(p) && !ours.contains(p))
+            .cloned()
+            .collect();
         for path in &stale {
             let _ = gsettings(&["reset-recursively", &format!("{CUSTOM_SCHEMA}:{path}")]);
         }
@@ -261,7 +290,8 @@ fn custom_path(id: &str) -> String {
 }
 
 fn is_ours(path: &str) -> bool {
-    path.strip_prefix(CUSTOM_DIR).is_some_and(|rest| rest.starts_with(OUR_PREFIX))
+    path.strip_prefix(CUSTOM_DIR)
+        .is_some_and(|rest| rest.starts_with(OUR_PREFIX))
 }
 
 /// The GNOME/X11 accelerator name for a media-capture spec token, e.g.
@@ -281,7 +311,11 @@ pub(crate) fn accel_from_spec(spec: &str) -> Option<String> {
     if let Some(name) = xf86_for_media(spec) {
         return Some(name.to_owned());
     }
-    let mut parts: Vec<&str> = spec.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let mut parts: Vec<&str> = spec
+        .split('+')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
     let key = parts.pop()?;
     let mut accel = String::new();
     for part in parts {
@@ -323,7 +357,9 @@ pub(crate) fn accel_from_spec(spec: &str) -> Option<String> {
         "]" => "bracketright".to_owned(),
         "'" => "apostrophe".to_owned(),
         k if k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()) => k.to_owned(),
-        k if k.starts_with('f') && k[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) => k.to_ascii_uppercase(),
+        k if k.starts_with('f') && k[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) => {
+            k.to_ascii_uppercase()
+        }
         _ => return None,
     };
     accel.push_str(&key);
@@ -331,7 +367,8 @@ pub(crate) fn accel_from_spec(spec: &str) -> Option<String> {
 }
 
 fn is_gnome() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("gnome")))
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("gnome")))
 }
 
 fn give_back_one(t: &Taken) -> Result<()> {
@@ -345,9 +382,16 @@ fn give_back_one(t: &Taken) -> Result<()> {
 }
 
 fn gsettings(args: &[&str]) -> Result<String> {
-    let out = Command::new("gsettings").args(args).output().context("running gsettings")?;
+    let out = Command::new("gsettings")
+        .args(args)
+        .output()
+        .context("running gsettings")?;
     if !out.status.success() {
-        bail!("gsettings {}: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "gsettings {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -363,12 +407,22 @@ struct Combo {
 impl Combo {
     fn from_spec(spec: &str) -> Option<Self> {
         if let Some(name) = xf86_for_media(spec) {
-            return Some(Self { mods: BTreeSet::new(), key: normalize_key(name) });
+            return Some(Self {
+                mods: BTreeSet::new(),
+                key: normalize_key(name),
+            });
         }
-        let mut parts: Vec<&str> = spec.split('+').map(str::trim).filter(|p| !p.is_empty()).collect();
+        let mut parts: Vec<&str> = spec
+            .split('+')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect();
         let key = parts.pop()?;
         let mods = parts.into_iter().map(modifier).collect::<Option<_>>()?;
-        Some(Self { mods, key: normalize_key(key) })
+        Some(Self {
+            mods,
+            key: normalize_key(key),
+        })
     }
 
     fn from_accel(accel: &str) -> Option<Self> {
@@ -379,7 +433,10 @@ impl Combo {
             mods.insert(modifier(name)?);
             rest = tail;
         }
-        (!rest.is_empty()).then(|| Self { mods, key: normalize_key(rest) })
+        (!rest.is_empty()).then(|| Self {
+            mods,
+            key: normalize_key(rest),
+        })
     }
 }
 
@@ -429,7 +486,12 @@ fn parse_listing(listing: &str) -> Vec<(String, Vec<String>)> {
 
 /// `['<Super>space', 'XF86Keyboard']` or `@as []`.
 fn parse_list(value: &str) -> Option<Vec<String>> {
-    let inner = value.trim().trim_start_matches("@as").trim().strip_prefix('[')?.strip_suffix(']')?;
+    let inner = value
+        .trim()
+        .trim_start_matches("@as")
+        .trim()
+        .strip_prefix('[')?
+        .strip_suffix(']')?;
     let mut out = Vec::new();
     for item in inner.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         out.push(item.strip_prefix('\'')?.strip_suffix('\'')?.to_owned());
@@ -455,8 +517,14 @@ mod tests {
 
     #[test]
     fn maps_media_capture_specs_to_xf86_accelerators() {
-        assert_eq!(accel_from_spec("MediaPlayPause").as_deref(), Some("XF86AudioPlay"));
-        assert_eq!(accel_from_spec("MediaNext").as_deref(), Some("XF86AudioNext"));
+        assert_eq!(
+            accel_from_spec("MediaPlayPause").as_deref(),
+            Some("XF86AudioPlay")
+        );
+        assert_eq!(
+            accel_from_spec("MediaNext").as_deref(),
+            Some("XF86AudioNext")
+        );
         // A custom shortcut on XF86AudioPlay matches gsd's built-in binding,
         // so `take` frees it before ours claims it.
         assert!(same("MediaPlayPause", "XF86AudioPlay"));
@@ -475,27 +543,56 @@ mod tests {
 
     #[test]
     fn writes_gnome_accelerators() {
-        assert_eq!(accel_from_spec("Super+Space").as_deref(), Some("<Super>space"));
-        assert_eq!(accel_from_spec("Ctrl+Alt+Space").as_deref(), Some("<Control><Alt>space"));
-        assert_eq!(accel_from_spec("Super+Shift+C").as_deref(), Some("<Super><Shift>c"));
-        assert_eq!(accel_from_spec("Ctrl+PageUp").as_deref(), Some("<Control>Page_Up"));
+        assert_eq!(
+            accel_from_spec("Super+Space").as_deref(),
+            Some("<Super>space")
+        );
+        assert_eq!(
+            accel_from_spec("Ctrl+Alt+Space").as_deref(),
+            Some("<Control><Alt>space")
+        );
+        assert_eq!(
+            accel_from_spec("Super+Shift+C").as_deref(),
+            Some("<Super><Shift>c")
+        );
+        assert_eq!(
+            accel_from_spec("Ctrl+PageUp").as_deref(),
+            Some("<Control>Page_Up")
+        );
         assert_eq!(accel_from_spec("Alt+F4").as_deref(), Some("<Alt>F4"));
-        assert_eq!(accel_from_spec("Super+Left").as_deref(), Some("<Super>Left"));
+        assert_eq!(
+            accel_from_spec("Super+Left").as_deref(),
+            Some("<Super>Left")
+        );
         assert_eq!(accel_from_spec("Hyper+X"), None);
     }
 
     #[test]
     fn written_accelerators_match_their_spec() {
-        for spec in ["Super+Space", "Ctrl+Alt+Space", "Super+Shift+C", "Ctrl+Enter", "Alt+F12", "Super+\\", "Ctrl+;"] {
+        for spec in [
+            "Super+Space",
+            "Ctrl+Alt+Space",
+            "Super+Shift+C",
+            "Ctrl+Enter",
+            "Alt+F12",
+            "Super+\\",
+            "Ctrl+;",
+        ] {
             let accel = accel_from_spec(spec).unwrap();
-            assert_eq!(Combo::from_accel(&accel), Combo::from_spec(spec), "{spec} -> {accel}");
+            assert_eq!(
+                Combo::from_accel(&accel),
+                Combo::from_spec(spec),
+                "{spec} -> {accel}"
+            );
         }
     }
 
     #[test]
     fn recognizes_only_our_custom_shortcuts() {
         assert!(is_ours(&custom_path("launcher")));
-        assert!(!is_ours("/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"));
+        assert!(!is_ours(
+            "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
+        ));
     }
 
     #[test]
@@ -512,7 +609,10 @@ mod tests {
         assert_eq!(
             parse_listing(listing),
             vec![
-                ("switch-input-source".to_owned(), vec!["<Super>space".to_owned(), "XF86Keyboard".to_owned()]),
+                (
+                    "switch-input-source".to_owned(),
+                    vec!["<Super>space".to_owned(), "XF86Keyboard".to_owned()]
+                ),
                 ("minimize".to_owned(), vec![]),
             ]
         );

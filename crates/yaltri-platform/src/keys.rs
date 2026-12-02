@@ -52,14 +52,33 @@ fn key_name(key: &str) -> Option<String> {
 
 /// Whether GPUI reports this "key" for a modifier pressed on its own.
 pub fn is_modifier_key(key: &str) -> bool {
-    matches!(key, "shift" | "control" | "ctrl" | "alt" | "platform" | "super" | "cmd" | "win" | "function" | "fn")
+    matches!(
+        key,
+        "shift"
+            | "control"
+            | "ctrl"
+            | "alt"
+            | "platform"
+            | "super"
+            | "cmd"
+            | "win"
+            | "function"
+            | "fn"
+    )
 }
 
 /// Builds `Win+Ctrl+Alt+Shift+Key` from a key press (the order Windows
 /// and PowerToys display).
-pub fn spec_from_press(ctrl: bool, alt: bool, shift: bool, sup: bool, key: &str) -> Result<String, RecordError> {
+pub fn spec_from_press(
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+    sup: bool,
+    key: &str,
+) -> Result<String, RecordError> {
     let name = key_name(key).ok_or(RecordError::UnsupportedKey)?;
-    let is_fkey = name.starts_with('F') && name.len() > 1 && name[1..].chars().all(|c| c.is_ascii_digit());
+    let is_fkey =
+        name.starts_with('F') && name.len() > 1 && name[1..].chars().all(|c| c.is_ascii_digit());
     if !(ctrl || alt || shift || sup) && !is_fkey {
         return Err(RecordError::NeedsModifier);
     }
@@ -106,24 +125,48 @@ mod tests {
 
     #[test]
     fn builds_specs_in_canonical_order() {
-        assert_eq!(spec_from_press(true, true, false, false, "space").unwrap(), "Ctrl+Alt+Space");
-        assert_eq!(spec_from_press(false, false, true, true, "c").unwrap(), format!("{SUPER_NAME}+Shift+C"));
-        assert_eq!(spec_from_press(false, false, false, false, "f5").unwrap(), "F5");
-        assert_eq!(spec_from_press(true, false, false, false, "pageup").unwrap(), "Ctrl+PageUp");
+        assert_eq!(
+            spec_from_press(true, true, false, false, "space").unwrap(),
+            "Ctrl+Alt+Space"
+        );
+        assert_eq!(
+            spec_from_press(false, false, true, true, "c").unwrap(),
+            format!("{SUPER_NAME}+Shift+C")
+        );
+        assert_eq!(
+            spec_from_press(false, false, false, false, "f5").unwrap(),
+            "F5"
+        );
+        assert_eq!(
+            spec_from_press(true, false, false, false, "pageup").unwrap(),
+            "Ctrl+PageUp"
+        );
     }
 
     #[test]
     fn rejects_plain_and_shift_only_typing() {
-        assert_eq!(spec_from_press(false, false, false, false, "a"), Err(RecordError::NeedsModifier));
-        assert_eq!(spec_from_press(false, false, true, false, "a"), Err(RecordError::NeedsModifier));
+        assert_eq!(
+            spec_from_press(false, false, false, false, "a"),
+            Err(RecordError::NeedsModifier)
+        );
+        assert_eq!(
+            spec_from_press(false, false, true, false, "a"),
+            Err(RecordError::NeedsModifier)
+        );
         assert!(spec_from_press(false, false, true, false, "f2").is_ok());
         assert!(spec_from_press(false, false, true, false, "space").is_ok());
     }
 
     #[test]
     fn rejects_layout_specific_keys() {
-        assert_eq!(spec_from_press(true, false, false, false, "ş"), Err(RecordError::UnsupportedKey));
-        assert_eq!(spec_from_press(true, false, false, false, "f30"), Err(RecordError::UnsupportedKey));
+        assert_eq!(
+            spec_from_press(true, false, false, false, "ş"),
+            Err(RecordError::UnsupportedKey)
+        );
+        assert_eq!(
+            spec_from_press(true, false, false, false, "f30"),
+            Err(RecordError::UnsupportedKey)
+        );
     }
 
     #[test]
@@ -137,10 +180,27 @@ mod tests {
     #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn every_recordable_key_parses_as_a_hotkey() {
-        let mut keys: Vec<String> = ["space", "enter", "tab", "backspace", "delete", "insert", "home", "end", "pageup",
-            "pagedown", "up", "down", "left", "right", "escape", "printscreen", "pause"]
-            .map(String::from)
-            .to_vec();
+        let mut keys: Vec<String> = [
+            "space",
+            "enter",
+            "tab",
+            "backspace",
+            "delete",
+            "insert",
+            "home",
+            "end",
+            "pageup",
+            "pagedown",
+            "up",
+            "down",
+            "left",
+            "right",
+            "escape",
+            "printscreen",
+            "pause",
+        ]
+        .map(String::from)
+        .to_vec();
         keys.extend(('a'..='z').chain('0'..='9').map(String::from));
         keys.extend("`\\[],=-.';/".chars().map(String::from));
         keys.extend((1..=24).map(|n| format!("f{n}")));

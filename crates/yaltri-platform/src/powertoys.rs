@@ -33,7 +33,10 @@ pub fn owner_of(combo: &Combo) -> Option<String> {
     if !is_running() {
         return None;
     }
-    active_shortcuts(&settings_root()?).into_iter().find(|s| s.combo == *combo).map(|s| s.module)
+    active_shortcuts(&settings_root()?)
+        .into_iter()
+        .find(|s| s.combo == *combo)
+        .map(|s| s.module)
 }
 
 /// Shortcuts of every enabled module under a PowerToys settings folder.
@@ -42,21 +45,34 @@ fn active_shortcuts(root: &Path) -> Vec<PowerToysShortcut> {
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.get("enabled").cloned());
-    let Ok(dirs) = std::fs::read_dir(root) else { return Vec::new() };
+    let Ok(dirs) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
 
     let mut out = Vec::new();
     for dir in dirs.flatten().filter(|d| d.path().is_dir()) {
         let folder = dir.file_name().to_string_lossy().into_owned();
         // Modules missing from the map are treated as enabled.
-        let is_enabled = enabled.as_ref().and_then(|e| e.get(&folder)).and_then(Value::as_bool).unwrap_or(true);
+        let is_enabled = enabled
+            .as_ref()
+            .and_then(|e| e.get(&folder))
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         if !is_enabled {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(dir.path().join("settings.json")) else { continue };
-        let Ok(json) = serde_json::from_str::<Value>(&text) else { continue };
+        let Ok(text) = std::fs::read_to_string(dir.path().join("settings.json")) else {
+            continue;
+        };
+        let Ok(json) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
         let mut combos = Vec::new();
         collect(&json, None, &mut combos);
-        out.extend(combos.into_iter().map(|combo| PowerToysShortcut { module: readable(&folder), combo }));
+        out.extend(combos.into_iter().map(|combo| PowerToysShortcut {
+            module: readable(&folder),
+            combo,
+        }));
     }
     out
 }
@@ -67,12 +83,22 @@ fn collect(value: &Value, key: Option<&str>, out: &mut Vec<Combo>) {
     match value {
         Value::Object(map) => {
             let flag = |k: &str| map.get(k).and_then(Value::as_bool);
-            if let (Some(win), Some(ctrl), Some(alt), Some(shift), Some(code)) =
-                (flag("win"), flag("ctrl"), flag("alt"), flag("shift"), map.get("code").and_then(Value::as_u64))
-            {
+            if let (Some(win), Some(ctrl), Some(alt), Some(shift), Some(code)) = (
+                flag("win"),
+                flag("ctrl"),
+                flag("alt"),
+                flag("shift"),
+                map.get("code").and_then(Value::as_u64),
+            ) {
                 let is_default = key.is_some_and(|k| k.to_ascii_lowercase().starts_with("default"));
                 if code != 0 && !is_default {
-                    out.push(Combo { ctrl, alt, shift, win, vk: code as u32 });
+                    out.push(Combo {
+                        ctrl,
+                        alt,
+                        shift,
+                        win,
+                        vk: code as u32,
+                    });
                 }
                 return;
             }
@@ -114,7 +140,11 @@ fn is_running() -> bool {
         let mut found = false;
         let mut ok = Process32FirstW(snap, &mut entry);
         while ok != 0 {
-            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
             if name.eq_ignore_ascii_case("PowerToys.exe") {
                 found = true;
@@ -133,7 +163,13 @@ mod tests {
     use std::fs;
 
     fn combo(win: bool, ctrl: bool, alt: bool, shift: bool, vk: u32) -> Combo {
-        Combo { ctrl, alt, shift, win, vk }
+        Combo {
+            ctrl,
+            alt,
+            shift,
+            win,
+            vk,
+        }
     }
 
     #[test]
@@ -143,7 +179,11 @@ mod tests {
         for m in ["ColorPicker", "PowerToys Run", "TextExtractor"] {
             fs::create_dir_all(root.join(m)).unwrap();
         }
-        fs::write(root.join("settings.json"), r#"{"enabled":{"ColorPicker":true,"PowerToys Run":true,"TextExtractor":false}}"#).unwrap();
+        fs::write(
+            root.join("settings.json"),
+            r#"{"enabled":{"ColorPicker":true,"PowerToys Run":true,"TextExtractor":false}}"#,
+        )
+        .unwrap();
         fs::write(
             root.join("ColorPicker/settings.json"),
             r#"{"properties":{"DefaultActivationShortcut":{"win":true,"ctrl":false,"alt":false,"shift":true,"code":67},
@@ -167,8 +207,14 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                PowerToysShortcut { module: "Color Picker".into(), combo: combo(true, false, false, true, 67) },
-                PowerToysShortcut { module: "PowerToys Run".into(), combo: combo(false, false, true, false, 32) },
+                PowerToysShortcut {
+                    module: "Color Picker".into(),
+                    combo: combo(true, false, false, true, 67)
+                },
+                PowerToysShortcut {
+                    module: "PowerToys Run".into(),
+                    combo: combo(false, false, true, false, 32)
+                },
             ]
         );
         fs::remove_dir_all(root).unwrap();

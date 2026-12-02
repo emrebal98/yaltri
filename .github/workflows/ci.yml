@@ -29,6 +29,19 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # Formatting, pinned so the check is deterministic: the version here must
+  # match what you run locally (`cargo fmt`). Bump it deliberately and
+  # reformat in the same commit.
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
   test:
     name: test (${{ matrix.os }})
     strategy:

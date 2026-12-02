@@ -21,7 +21,9 @@ fn main() {
 
     let mut queries: Vec<String> = std::env::args().skip(1).collect();
     if queries.is_empty() {
-        queries = ["readme", "cargo toml", "notepad", ".exe", "zz"].map(String::from).to_vec();
+        queries = ["readme", "cargo toml", "notepad", ".exe", "zz"]
+            .map(String::from)
+            .to_vec();
     }
     for q in queries {
         let t = Instant::now();

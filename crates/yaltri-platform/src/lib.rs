@@ -2,10 +2,6 @@
 //! single-instance IPC and session detection. Every event source funnels into
 //! one `Command` channel that the app drains on its main thread.
 
-#[cfg(windows)]
-pub mod hookkeys;
-#[cfg(windows)]
-pub mod powertoys;
 pub mod autostart;
 pub mod battery;
 pub mod battery_icon;
@@ -13,6 +9,8 @@ pub mod battery_icon;
 pub mod desktop_font;
 #[cfg(target_os = "linux")]
 pub mod gnome_keys;
+#[cfg(windows)]
+pub mod hookkeys;
 pub mod hotkeys;
 pub mod icon;
 #[cfg(windows)]
@@ -25,6 +23,8 @@ pub mod launch;
 pub mod media;
 #[cfg(target_os = "linux")]
 pub mod portal_keys;
+#[cfg(windows)]
+pub mod powertoys;
 pub mod screen;
 pub mod session;
 pub mod tray;

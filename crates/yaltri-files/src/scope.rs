@@ -17,17 +17,33 @@ pub struct Scope {
 
 impl Scope {
     pub fn from_settings(settings: &FilesSettings) -> Self {
-        let roots = if settings.roots.is_empty() { default_roots() } else { settings.roots.clone() };
+        let roots = if settings.roots.is_empty() {
+            default_roots()
+        } else {
+            settings.roots.clone()
+        };
         let mut exclude_paths = builtin_excludes();
         exclude_paths.extend(settings.exclude_paths.iter().cloned());
-        let exclude_names: HashSet<String> = settings.exclude_names.iter().map(|n| n.to_lowercase()).collect();
+        let exclude_names: HashSet<String> = settings
+            .exclude_names
+            .iter()
+            .map(|n| n.to_lowercase())
+            .collect();
         let mut exclude_names: Vec<String> = exclude_names.into_iter().collect();
         exclude_names.sort();
-        Self { roots, exclude_paths: exclude_paths.iter().map(|p| normalize(p)).collect(), exclude_names }
+        Self {
+            roots,
+            exclude_paths: exclude_paths.iter().map(|p| normalize(p)).collect(),
+            exclude_names,
+        }
     }
 
     #[cfg(test)]
-    pub fn for_test(roots: Vec<PathBuf>, exclude_paths: Vec<PathBuf>, exclude_names: &[&str]) -> Self {
+    pub fn for_test(
+        roots: Vec<PathBuf>,
+        exclude_paths: Vec<PathBuf>,
+        exclude_names: &[&str],
+    ) -> Self {
         Self {
             roots,
             exclude_paths: exclude_paths.iter().map(|p| normalize(p)).collect(),
@@ -70,7 +86,11 @@ impl Scope {
 }
 
 fn normalize(p: &Path) -> PathBuf {
-    if cfg!(windows) { PathBuf::from(p.to_string_lossy().to_lowercase()) } else { p.to_path_buf() }
+    if cfg!(windows) {
+        PathBuf::from(p.to_string_lossy().to_lowercase())
+    } else {
+        p.to_path_buf()
+    }
 }
 
 #[cfg(windows)]
@@ -110,8 +130,18 @@ fn builtin_excludes() -> Vec<PathBuf> {
 #[cfg(not(windows))]
 fn builtin_excludes() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = [
-        "/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/var/cache", "/var/lib/docker",
-        "/var/lib/containerd", "/var/lib/snapd", "/snap", "/lost+found",
+        "/proc",
+        "/sys",
+        "/dev",
+        "/run",
+        "/tmp",
+        "/var/tmp",
+        "/var/cache",
+        "/var/lib/docker",
+        "/var/lib/containerd",
+        "/var/lib/snapd",
+        "/snap",
+        "/lost+found",
     ]
     .iter()
     .map(PathBuf::from)

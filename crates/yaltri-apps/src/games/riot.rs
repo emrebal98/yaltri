@@ -36,13 +36,21 @@ fn data_dir() -> Option<PathBuf> {
 }
 
 pub fn discover() -> Vec<App> {
-    let Some(data) = data_dir() else { return Vec::new() };
-    let Some(client) = client_path(&data) else { return Vec::new() };
-    let Ok(dirs) = std::fs::read_dir(data.join("Metadata")) else { return Vec::new() };
+    let Some(data) = data_dir() else {
+        return Vec::new();
+    };
+    let Some(client) = client_path(&data) else {
+        return Vec::new();
+    };
+    let Ok(dirs) = std::fs::read_dir(data.join("Metadata")) else {
+        return Vec::new();
+    };
     dirs.flatten()
         .filter_map(|d| {
             let folder = d.file_name().to_string_lossy().into_owned();
-            let yaml = std::fs::read_to_string(d.path().join(format!("{folder}.product_settings.yaml"))).ok()?;
+            let yaml =
+                std::fs::read_to_string(d.path().join(format!("{folder}.product_settings.yaml")))
+                    .ok()?;
             from_metadata(&folder, &yaml, &client, true)
         })
         .collect()
@@ -52,7 +60,11 @@ pub fn discover() -> Vec<App> {
 fn client_path(data: &Path) -> Option<String> {
     let text = std::fs::read_to_string(data.join("RiotClientInstalls.json")).ok()?;
     let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let path = json.get("rc_default").or_else(|| json.get("rc_live"))?.as_str()?.replace('/', "\\");
+    let path = json
+        .get("rc_default")
+        .or_else(|| json.get("rc_live"))?
+        .as_str()?
+        .replace('/', "\\");
     Path::new(&path).is_file().then_some(path)
 }
 
@@ -67,22 +79,37 @@ fn from_metadata(folder: &str, yaml: &str, client: &str, check_disk: bool) -> Op
     if check_disk && !install.is_dir() {
         return None;
     }
-    let title = TITLES.iter().find(|(id, _)| *id == product).map_or(product, |(_, t)| *t);
+    let title = TITLES
+        .iter()
+        .find(|(id, _)| *id == product)
+        .map_or(product, |(_, t)| *t);
     let action = ItemAction::Run {
         program: client.to_owned(),
-        args: vec![format!("--launch-product={product}"), format!("--launch-patchline={patchline}")],
+        args: vec![
+            format!("--launch-product={product}"),
+            format!("--launch-patchline={patchline}"),
+        ],
         terminal: false,
     };
     let mut app = game(title, Launcher::Riot, action);
-    let icon_exe = ICON_EXES.iter().find(|(id, _)| *id == product).map(|(_, exe)| install.join(exe));
-    app.icon_from = icon_exe.filter(|p| !check_disk || p.is_file()).map(|p| p.display().to_string());
+    let icon_exe = ICON_EXES
+        .iter()
+        .find(|(id, _)| *id == product)
+        .map(|(_, exe)| install.join(exe));
+    app.icon_from = icon_exe
+        .filter(|p| !check_disk || p.is_file())
+        .map(|p| p.display().to_string());
     Some(app)
 }
 
 /// Top-level `key: "value"` from the simple YAML Riot writes.
 fn yaml_value(yaml: &str, key: &str) -> Option<String> {
     yaml.lines().find_map(|line| {
-        let rest = line.strip_prefix(key)?.trim_start().strip_prefix(':')?.trim();
+        let rest = line
+            .strip_prefix(key)?
+            .trim_start()
+            .strip_prefix(':')?
+            .trim();
         let value = rest.trim_matches('"');
         (!value.is_empty()).then(|| value.to_owned())
     })
@@ -106,11 +133,17 @@ mod tests {
             app.action,
             ItemAction::Run {
                 program: CLIENT.into(),
-                args: vec!["--launch-product=valorant".into(), "--launch-patchline=live".into()],
+                args: vec![
+                    "--launch-product=valorant".into(),
+                    "--launch-patchline=live".into()
+                ],
                 terminal: false,
             }
         );
-        assert_eq!(app.icon_from.as_deref(), Some(r"C:\Riot Games\VALORANT\live\VALORANT.exe"));
+        assert_eq!(
+            app.icon_from.as_deref(),
+            Some(r"C:\Riot Games\VALORANT\live\VALORANT.exe")
+        );
     }
 
     #[test]
@@ -120,7 +153,10 @@ mod tests {
         let leftover = "product_install_root: \"C:/Riot Games/\"\n";
         assert!(from_metadata("teamfighttactics.live", leftover, CLIENT, false).is_none());
         // On disk check: the folder does not exist here.
-        assert!(from_metadata("valorant.live", VALORANT, CLIENT, true).is_none() || Path::new(r"C:\Riot Games\VALORANT\live").is_dir());
+        assert!(
+            from_metadata("valorant.live", VALORANT, CLIENT, true).is_none()
+                || Path::new(r"C:\Riot Games\VALORANT\live").is_dir()
+        );
     }
 
     #[test]

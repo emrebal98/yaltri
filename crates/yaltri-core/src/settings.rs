@@ -64,7 +64,17 @@ pub struct GamesSettings {
 
 impl Default for GamesSettings {
     fn default() -> Self {
-        Self { steam: true, epic: true, gog: true, ubisoft: true, ea: true, xbox: true, riot: true, heroic: true, lutris: true }
+        Self {
+            steam: true,
+            epic: true,
+            gog: true,
+            ubisoft: true,
+            ea: true,
+            xbox: true,
+            riot: true,
+            heroic: true,
+            lutris: true,
+        }
     }
 }
 
@@ -155,7 +165,12 @@ impl Default for Settings {
 
 impl Default for GeneralSettings {
     fn default() -> Self {
-        Self { start_with_system: true, language: "auto".into(), theme: "system".into(), check_updates: true }
+        Self {
+            start_with_system: true,
+            language: "auto".into(),
+            theme: "system".into(),
+            check_updates: true,
+        }
     }
 }
 
@@ -176,9 +191,15 @@ impl Default for FilesSettings {
             apps_enabled: true,
             roots: Vec::new(),
             exclude_paths: Vec::new(),
-            exclude_names: ["node_modules", ".git", "__pycache__", "$RECYCLE.BIN", "System Volume Information"]
-                .map(String::from)
-                .to_vec(),
+            exclude_names: [
+                "node_modules",
+                ".git",
+                "__pycache__",
+                "$RECYCLE.BIN",
+                "System Volume Information",
+            ]
+            .map(String::from)
+            .to_vec(),
         }
     }
 }
@@ -210,17 +231,24 @@ impl Settings {
         let text = match fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Loaded { settings: Settings::default(), recovered_from: None });
+                return Ok(Loaded {
+                    settings: Settings::default(),
+                    recovered_from: None,
+                });
             }
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
 
         match toml::from_str::<Settings>(&text) {
-            Ok(settings) => Ok(Loaded { settings: settings.migrate(), recovered_from: None }),
+            Ok(settings) => Ok(Loaded {
+                settings: settings.migrate(),
+                recovered_from: None,
+            }),
             Err(err) => {
                 let backup = path.with_extension("toml.bak");
-                fs::rename(path, &backup)
-                    .with_context(|| format!("backing up corrupt settings to {}", backup.display()))?;
+                fs::rename(path, &backup).with_context(|| {
+                    format!("backing up corrupt settings to {}", backup.display())
+                })?;
                 tracing::warn!(%err, backup = %backup.display(), "settings file corrupt, using defaults");
                 Ok(Loaded {
                     settings: Settings::default(),
@@ -311,7 +339,11 @@ pub fn normalize_hotkey(s: &str) -> String {
     const ORDER: [&str; 4] = ["ctrl", "alt", "shift", "super"];
     let mut mods = Vec::new();
     let mut keys = Vec::new();
-    for part in s.split('+').map(|p| p.trim().to_ascii_lowercase()).filter(|p| !p.is_empty()) {
+    for part in s
+        .split('+')
+        .map(|p| p.trim().to_ascii_lowercase())
+        .filter(|p| !p.is_empty())
+    {
         let canonical = match part.as_str() {
             "control" | "ctrl" => "ctrl",
             "alt" | "option" => "alt",
@@ -327,7 +359,11 @@ pub fn normalize_hotkey(s: &str) -> String {
         }
     }
     mods.sort_by_key(|m| ORDER.iter().position(|o| o == m));
-    mods.into_iter().map(str::to_owned).chain(keys).collect::<Vec<_>>().join("+")
+    mods.into_iter()
+        .map(str::to_owned)
+        .chain(keys)
+        .collect::<Vec<_>>()
+        .join("+")
 }
 
 #[cfg(test)]
@@ -388,9 +424,15 @@ mod tests {
         let mut s = Settings::default();
         s.picker.hotkey = "f + SHIFT+super".into();
         s.picker.enabled = false;
-        assert!(s.hotkey_conflicts().is_empty(), "disabled tools never conflict");
+        assert!(
+            s.hotkey_conflicts().is_empty(),
+            "disabled tools never conflict"
+        );
         s.picker.enabled = true;
-        assert_eq!(s.hotkey_conflicts(), vec![(ToolId::Launcher, ToolId::Picker)]);
+        assert_eq!(
+            s.hotkey_conflicts(),
+            vec![(ToolId::Launcher, ToolId::Picker)]
+        );
     }
 
     #[test]
@@ -416,8 +458,14 @@ mod tests {
         s.media.hotkey = "Super+Shift+P".into();
         s.media.capture_media_keys = true;
         s.media.targets = vec![
-            MediaTarget { id: "spotify".into(), label: "Spotify".into() },
-            MediaTarget { id: "chromium".into(), label: "Chromium".into() },
+            MediaTarget {
+                id: "spotify".into(),
+                label: "Spotify".into(),
+            },
+            MediaTarget {
+                id: "chromium".into(),
+                label: "Chromium".into(),
+            },
         ];
         let text = toml::to_string_pretty(&s).unwrap();
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);

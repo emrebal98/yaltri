@@ -50,7 +50,8 @@ pub enum HotkeyErrorKind {
 
 impl Hotkeys {
     pub fn new(tx: CommandSender) -> Result<Self> {
-        let manager = GlobalHotKeyManager::new().map_err(|e| anyhow!("global hotkeys unavailable: {e}"))?;
+        let manager =
+            GlobalHotKeyManager::new().map_err(|e| anyhow!("global hotkeys unavailable: {e}"))?;
         let by_id: Arc<Mutex<HashMap<u32, Command>>> = Arc::default();
         let lookup = by_id.clone();
         #[cfg(windows)]
@@ -94,14 +95,22 @@ impl Hotkeys {
             let hk = match parse(spec) {
                 Ok(hk) => hk,
                 Err(e) => {
-                    errors.push(HotkeyError { tool: *tool, kind: HotkeyErrorKind::Invalid(e.to_string()) });
+                    errors.push(HotkeyError {
+                        tool: *tool,
+                        kind: HotkeyErrorKind::Invalid(e.to_string()),
+                    });
                     continue;
                 }
             };
             #[cfg(windows)]
-            if let Some(module) = crate::hookkeys::combo_from_spec(spec).and_then(|c| crate::powertoys::owner_of(&c)) {
+            if let Some(module) =
+                crate::hookkeys::combo_from_spec(spec).and_then(|c| crate::powertoys::owner_of(&c))
+            {
                 // Still registered below: it works as soon as PowerToys lets go.
-                errors.push(HotkeyError { tool: *tool, kind: HotkeyErrorKind::SharedWithPowerToys(module) });
+                errors.push(HotkeyError {
+                    tool: *tool,
+                    kind: HotkeyErrorKind::SharedWithPowerToys(module),
+                });
             }
             match self.manager.register(hk) {
                 Ok(()) => {
@@ -117,7 +126,10 @@ impl Hotkeys {
                         hooked.push((combo, *tool, *command));
                         continue;
                     }
-                    errors.push(HotkeyError { tool: *tool, kind: HotkeyErrorKind::InUse });
+                    errors.push(HotkeyError {
+                        tool: *tool,
+                        kind: HotkeyErrorKind::InUse,
+                    });
                 }
             }
         }
@@ -130,7 +142,11 @@ impl Hotkeys {
     }
 
     #[cfg(windows)]
-    fn set_hooked(&mut self, hooked: Vec<(crate::hookkeys::Combo, ToolId, Command)>, errors: &mut Vec<HotkeyError>) {
+    fn set_hooked(
+        &mut self,
+        hooked: Vec<(crate::hookkeys::Combo, ToolId, Command)>,
+        errors: &mut Vec<HotkeyError>,
+    ) {
         if hooked.is_empty() {
             if let Some(hook) = &self.hook {
                 hook.set_bindings(Vec::new());
@@ -142,15 +158,21 @@ impl Hotkeys {
                 Ok(h) => self.hook = Some(h),
                 Err(e) => {
                     tracing::warn!("keyboard hook unavailable: {e:#}");
-                    errors.extend(
-                        hooked.iter().map(|(_, tool, _)| HotkeyError { tool: *tool, kind: HotkeyErrorKind::InUse }),
-                    );
+                    errors.extend(hooked.iter().map(|(_, tool, _)| HotkeyError {
+                        tool: *tool,
+                        kind: HotkeyErrorKind::InUse,
+                    }));
                     return;
                 }
             }
         }
         if let Some(hook) = &self.hook {
-            hook.set_bindings(hooked.into_iter().map(|(combo, _, cmd)| (combo, cmd)).collect());
+            hook.set_bindings(
+                hooked
+                    .into_iter()
+                    .map(|(combo, _, cmd)| (combo, cmd))
+                    .collect(),
+            );
         }
     }
 }
@@ -190,6 +212,9 @@ mod tests {
         assert!(parse(media::SPEC_PLAY_PAUSE).is_ok());
         assert!(parse(media::SPEC_NEXT).is_ok());
         assert!(parse(media::SPEC_PREVIOUS).is_ok());
-        assert_ne!(parse(media::SPEC_PLAY_PAUSE).unwrap(), parse(media::SPEC_NEXT).unwrap());
+        assert_ne!(
+            parse(media::SPEC_PLAY_PAUSE).unwrap(),
+            parse(media::SPEC_NEXT).unwrap()
+        );
     }
 }

@@ -6,18 +6,19 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, BoxShadow, ClipboardItem, Context, FontWeight, InteractiveElement as _,
-    IntoElement, KeystrokeEvent, MouseButton, MouseDownEvent, ParentElement as _, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, anchored, deferred, div, point, px, rgb,
+    AnyElement, App, AppContext as _, BoxShadow, ClipboardItem, Context, FontWeight,
+    InteractiveElement as _, IntoElement, KeystrokeEvent, MouseButton, MouseDownEvent,
+    ParentElement as _, Pixels, Point, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Task, Window, anchored, deferred, div, point, px, rgb,
 };
 use yaltri_color::{Format, Rgb};
 use yaltri_core::ToolId;
 
 use crate::daemon::Daemon;
 use crate::i18n::{t, tf};
-use crate::{picker, settings_view};
 use crate::theme::{self, Palette, R_MD, R_SM, R_XS};
 use crate::ui::{self, ButtonKind, TextStyle as _};
+use crate::{picker, settings_view};
 
 const WIDTH: f32 = 620.;
 /// 520 in the spec; the system frame takes a few px of it on Windows.
@@ -42,7 +43,9 @@ pub fn show(color: Rgb, cx: &mut App) {
     }
 
     let options = ui::frameless_window(t("editor.title").into(), WIDTH, HEIGHT, cx);
-    match gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| ColorEditor::new(color, window, cx))) {
+    match gpui_kit::open_window(options, cx, |window, cx| {
+        cx.new(|cx| ColorEditor::new(color, window, cx))
+    }) {
         Ok((handle, editor)) => {
             let daemon = cx.global_mut::<Daemon>();
             daemon.color_editor = Some(editor);
@@ -113,7 +116,9 @@ impl ColorEditor {
             if window.window_handle() != this_window {
                 return;
             }
-            let handled = weak.update(cx, |this, cx| this.on_key(event, window, cx)).unwrap_or(false);
+            let handled = weak
+                .update(cx, |this, cx| this.on_key(event, window, cx))
+                .unwrap_or(false);
             if handled {
                 cx.stop_propagation();
             }
@@ -130,7 +135,12 @@ impl ColorEditor {
         }
     }
 
-    fn on_key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn on_key(
+        &mut self,
+        event: &KeystrokeEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let key = event.keystroke.key.as_str();
         if let Some(focus) = self.confirm {
             match key {
@@ -167,13 +177,26 @@ impl ColorEditor {
         self.copy_text(format.format(self.selected), Some(format), cx);
     }
 
-    fn show_toast(&mut self, label: SharedString, value: Option<SharedString>, cx: &mut Context<Self>) {
-        self.toast = Some(Toast { label, value, shown: Instant::now() });
+    fn show_toast(
+        &mut self,
+        label: SharedString,
+        value: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.toast = Some(Toast {
+            label,
+            value,
+            shown: Instant::now(),
+        });
         self._toast_timer = Some(cx.spawn(async move |this, cx| {
             // Wake for the fade-out, then drop the toast.
-            cx.background_executor().timer(Duration::from_millis((TOAST_IN + TOAST_VISIBLE) as u64)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis((TOAST_IN + TOAST_VISIBLE) as u64))
+                .await;
             let _ = this.update(cx, |_, cx| cx.notify());
-            cx.background_executor().timer(Duration::from_millis(TOAST_OUT as u64)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(TOAST_OUT as u64))
+                .await;
             let _ = this.update(cx, |this, cx| {
                 this.toast = None;
                 this.copied = None;
@@ -210,7 +233,12 @@ impl ColorEditor {
         cx.notify();
     }
 
-    fn history_rail(&self, history: &[Rgb], p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn history_rail(
+        &self,
+        history: &[Rgb],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .id("history")
             .w(px(64.))
@@ -237,12 +265,17 @@ impl ColorEditor {
                     .bg(fill(c))
                     .border_1()
                     .border_color(p.swatch_border())
-                    .when(c == self.selected, |d| d.shadow(ring(p.background, p.accent_strong)))
+                    .when(c == self.selected, |d| {
+                        d.shadow(ring(p.background, p.accent_strong))
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.select(c, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                            this.menu = Some(Menu { color: c, at: e.position });
+                            this.menu = Some(Menu {
+                                color: c,
+                                at: e.position,
+                            });
                             cx.notify();
                         }),
                     )
@@ -272,8 +305,20 @@ impl ColorEditor {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().ts(15., 20.).font_weight(FontWeight::SEMIBOLD).truncate().child(crate::i18n::color_name(c)))
-                    .child(div().ts(11., 14.).font_family(theme::mono_font()).text_color(p.muted).child(c.to_hex())),
+                    .child(
+                        div()
+                            .ts(15., 20.)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(crate::i18n::color_name(c)),
+                    )
+                    .child(
+                        div()
+                            .ts(11., 14.)
+                            .font_family(theme::mono_font())
+                            .text_color(p.muted)
+                            .child(c.to_hex()),
+                    ),
             )
             .child(
                 ui::button("pick", ButtonKind::Secondary, p)
@@ -286,10 +331,23 @@ impl ColorEditor {
 
     fn shade_bar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let c = self.selected;
-        let steps: [(f32, bool); 7] =
-            [(0.6, false), (0.4, false), (0.2, false), (0., true), (-0.2, false), (-0.4, false), (-0.6, false)];
-        div().h(px(72.)).flex_none().flex().items_center().gap(px(6.)).px(px(4.)).children(
-            steps.into_iter().enumerate().map(|(ix, (k, picked))| {
+        let steps: [(f32, bool); 7] = [
+            (0.6, false),
+            (0.4, false),
+            (0.2, false),
+            (0., true),
+            (-0.2, false),
+            (-0.4, false),
+            (-0.6, false),
+        ];
+        div()
+            .h(px(72.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px(px(4.))
+            .children(steps.into_iter().enumerate().map(|(ix, (k, picked))| {
                 let color = if picked { c } else { shade(c, k) };
                 let hovered = !picked && self.hovered_shade == Some(ix);
                 let mut seg = div()
@@ -300,7 +358,11 @@ impl ColorEditor {
                     .rounded(px(R_SM))
                     .bg(fill(color))
                     .border_1()
-                    .border_color(if hovered { p.foreground } else { p.swatch_border() });
+                    .border_color(if hovered {
+                        p.foreground
+                    } else {
+                        p.swatch_border()
+                    });
                 seg.style().flex_grow = Some(if picked { 1.5 } else { 1. });
                 seg.style().flex_shrink = Some(1.);
                 if picked {
@@ -309,20 +371,27 @@ impl ColorEditor {
                 seg.cursor_pointer()
                     .when(hovered, |d| {
                         d.top(px(-3.)).shadow(p.shadow_md.clone()).child(
-                            div().absolute().top(px(-30.)).left_0().right_0().flex().justify_center().child(
-                                div()
-                                    .h(px(22.))
-                                    .px(px(8.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(R_SM))
-                                    .bg(p.toast_bg)
-                                    .text_color(p.toast_fg)
-                                    .font_family(theme::mono_font())
-                                    .text_size(px(11.))
-                                    .whitespace_nowrap()
-                                    .child(color.to_hex()),
-                            ),
+                            div()
+                                .absolute()
+                                .top(px(-30.))
+                                .left_0()
+                                .right_0()
+                                .flex()
+                                .justify_center()
+                                .child(
+                                    div()
+                                        .h(px(22.))
+                                        .px(px(8.))
+                                        .flex()
+                                        .items_center()
+                                        .rounded(px(R_SM))
+                                        .bg(p.toast_bg)
+                                        .text_color(p.toast_fg)
+                                        .font_family(theme::mono_font())
+                                        .text_size(px(11.))
+                                        .whitespace_nowrap()
+                                        .child(color.to_hex()),
+                                ),
                         )
                     })
                     .on_hover(cx.listener(move |this, over: &bool, _, cx| {
@@ -335,64 +404,84 @@ impl ColorEditor {
                     }))
                     .on_click(cx.listener(move |this, _, _, cx| this.adopt(color, cx)))
                     .into_any_element()
-            }),
-        )
+            }))
     }
 
-    fn format_rows(&self, default_format: Format, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().gap(px(2.)).children(Format::ALL.into_iter().enumerate().map(|(ix, f)| {
-            let copied = self.copied == Some(f);
-            div()
-                .id(("format", ix))
-                .h(px(30.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .pl(px(10.))
-                .pr(px(6.))
-                .rounded(px(R_SM))
-                .cursor_pointer()
-                .hover(|s| s.bg(p.list_hover))
-                .child(div().w(px(72.)).flex_none().text_size(px(13.)).text_color(p.muted).truncate().child(f.label()))
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .font_family(theme::mono_font())
-                        .text_size(px(13.))
-                        .text_color(p.foreground)
-                        .child(f.format(self.selected)),
-                )
-                .when(f == default_format, |d| {
-                    d.child(
+    fn format_rows(
+        &self,
+        default_format: Format,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .children(Format::ALL.into_iter().enumerate().map(|(ix, f)| {
+                let copied = self.copied == Some(f);
+                div()
+                    .id(("format", ix))
+                    .h(px(30.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pl(px(10.))
+                    .pr(px(6.))
+                    .rounded(px(R_SM))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.list_hover))
+                    .child(
                         div()
-                            .h(px(18.))
-                            .px(px(6.))
-                            .flex()
+                            .w(px(72.))
                             .flex_none()
-                            .items_center()
-                            .rounded(px(R_XS))
-                            .bg(p.list_active)
-                            .text_color(p.foreground)
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(t("editor.default_tag")),
+                            .text_size(px(13.))
+                            .text_color(p.muted)
+                            .truncate()
+                            .child(f.label()),
                     )
-                })
-                .child(div().flex_1())
-                .child(
-                    div()
-                        .size(px(28.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(R_SM))
-                        .child(if copied { ui::icon("check", 16., p.success) } else { ui::icon("copy", 16., p.muted) }),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| this.copy(f, cx)))
-        }))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_family(theme::mono_font())
+                            .text_size(px(13.))
+                            .text_color(p.foreground)
+                            .child(f.format(self.selected)),
+                    )
+                    .when(f == default_format, |d| {
+                        d.child(
+                            div()
+                                .h(px(18.))
+                                .px(px(6.))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .rounded(px(R_XS))
+                                .bg(p.list_active)
+                                .text_color(p.foreground)
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(t("editor.default_tag")),
+                        )
+                    })
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .size(px(28.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(R_SM))
+                            .child(if copied {
+                                ui::icon("check", 16., p.success)
+                            } else {
+                                ui::icon("copy", 16., p.muted)
+                            }),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.copy(f, cx)))
+            }))
     }
 
     fn toast_view(&self, toast: &Toast, p: &Palette, window: &mut Window) -> Option<AnyElement> {
@@ -445,7 +534,9 @@ impl ColorEditor {
                     false,
                     p,
                 )
-                .on_click(close_then(|this, c, cx| this.copy_text(Format::Hex.format(c), None, cx))),
+                .on_click(close_then(|this, c, cx| {
+                    this.copy_text(Format::Hex.format(c), None, cx)
+                })),
             )
             .child(
                 ui::menu_item("menu-edit", "pencil", t("editor.menu.edit"), false, p)
@@ -460,12 +551,21 @@ impl ColorEditor {
                 ui::menu_item("menu-clear", "eraser", t("editor.menu.clear"), false, p)
                     .on_click(close_then(|this, _, _| this.confirm = Some(0))),
             );
-        deferred(anchored().position(menu.at).snap_to_window().child(body)).with_priority(1).into_any_element()
+        deferred(anchored().position(menu.at).snap_to_window().child(body))
+            .with_priority(1)
+            .into_any_element()
     }
 
-    fn confirm_view(&self, focus: usize, count: usize, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn confirm_view(
+        &self,
+        focus: usize,
+        count: usize,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let focused = |d: gpui_kit::Stateful<gpui_kit::Div>, on: bool| {
-            d.px(px(14.)).when(on, |d| d.shadow(ring(p.surface, p.accent_strong)))
+            d.px(px(14.))
+                .when(on, |d| d.shadow(ring(p.surface, p.accent_strong)))
         };
         div()
             .id("confirm-scrim")
@@ -483,7 +583,12 @@ impl ColorEditor {
             .justify_center()
             .child(
                 ui::dialog_box(p)
-                    .child(div().ts(15., 20.).font_weight(FontWeight::SEMIBOLD).child(t("editor.clear.title")))
+                    .child(
+                        div()
+                            .ts(15., 20.)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t("editor.clear.title")),
+                    )
                     .child(
                         div()
                             .ts(13., 19.)
@@ -552,7 +657,12 @@ impl Render for ColorEditor {
         let p = theme::of(window);
         let daemon = cx.global::<Daemon>();
         let history: Vec<Rgb> = daemon.colors.colors().to_vec();
-        let default_format: Format = daemon.settings.picker.copy_format.parse().unwrap_or(Format::Hex);
+        let default_format: Format = daemon
+            .settings
+            .picker
+            .copy_format
+            .parse()
+            .unwrap_or(Format::Hex);
 
         let main = div()
             .relative()
@@ -574,14 +684,27 @@ impl Render for ColorEditor {
             .child(self.format_rows(default_format, p, cx))
             .child(div().flex_1())
             .child(Self::hint(p));
-        let toast = self.toast.as_ref().and_then(|toast| self.toast_view(toast, p, window));
+        let toast = self
+            .toast
+            .as_ref()
+            .and_then(|toast| self.toast_view(toast, p, window));
         let main = main.children(toast);
 
-        let body = div().flex_1().min_h_0().flex().child(self.history_rail(&history, p, cx)).child(main);
+        let body = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(self.history_rail(&history, p, cx))
+            .child(main);
         let menu = self.menu.as_ref().map(|m| self.menu_view(m, p, cx));
-        let confirm = self.confirm.map(|focus| self.confirm_view(focus, history.len(), p, cx));
+        let confirm = self
+            .confirm
+            .map(|focus| self.confirm_view(focus, history.len(), p, cx));
 
         window.set_window_title(t("editor.title"));
-        ui::window_frame(t("editor.title").into(), p, body).relative().children(menu).children(confirm)
+        ui::window_frame(t("editor.title").into(), p, body)
+            .relative()
+            .children(menu)
+            .children(confirm)
     }
 }

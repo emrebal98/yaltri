@@ -34,7 +34,9 @@ pub fn manifests_dir() -> Option<PathBuf> {
 }
 
 pub fn discover(dir: &Path) -> Vec<App> {
-    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     read.flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
@@ -47,7 +49,11 @@ fn from_manifest(text: &str, check_disk: bool) -> Option<App> {
     let m: Manifest = serde_json::from_str(text).ok()?;
     let is_game = m.app_categories.iter().any(|c| c == "games");
     let is_dlc = !m.main_game_app_name.is_empty() && m.main_game_app_name != m.app_name;
-    if !is_game || is_dlc || m.incomplete || (check_disk && !Path::new(&m.install_location).is_dir()) {
+    if !is_game
+        || is_dlc
+        || m.incomplete
+        || (check_disk && !Path::new(&m.install_location).is_dir())
+    {
         return None;
     }
     let url = format!(
@@ -56,7 +62,12 @@ fn from_manifest(text: &str, check_disk: bool) -> Option<App> {
     );
     let mut app = game(&m.display_name, Launcher::Epic, ItemAction::OpenUrl(url));
     if !m.launch_executable.is_empty() {
-        app.icon_from = Some(Path::new(&m.install_location).join(&m.launch_executable).display().to_string());
+        app.icon_from = Some(
+            Path::new(&m.install_location)
+                .join(&m.launch_executable)
+                .display()
+                .to_string(),
+        );
     }
     Some(app)
 }
@@ -93,11 +104,17 @@ mod tests {
 
     #[test]
     fn skips_dlc_tools_and_incomplete_installs() {
-        let dlc = GTA.replace(r#""MainGameAppName": "8769e24080ea413b8ebca3f1b8c50951""#, r#""MainGameAppName": "other""#);
+        let dlc = GTA.replace(
+            r#""MainGameAppName": "8769e24080ea413b8ebca3f1b8c50951""#,
+            r#""MainGameAppName": "other""#,
+        );
         assert!(from_manifest(&dlc, false).is_none());
         let tool = GTA.replace(r#"["games", "applications"]"#, r#"["applications"]"#);
         assert!(from_manifest(&tool, false).is_none());
-        let partial = GTA.replace(r#""bIsIncompleteInstall": false"#, r#""bIsIncompleteInstall": true"#);
+        let partial = GTA.replace(
+            r#""bIsIncompleteInstall": false"#,
+            r#""bIsIncompleteInstall": true"#,
+        );
         assert!(from_manifest(&partial, false).is_none());
     }
 }

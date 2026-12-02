@@ -97,7 +97,9 @@ fn attach_icons(apps: &mut [App], icon_cache: &std::path::Path) {
 
 fn dedupe(apps: Vec<App>) -> Vec<App> {
     let mut seen = HashSet::new();
-    apps.into_iter().filter(|a| seen.insert(a.name.to_lowercase())).collect()
+    apps.into_iter()
+        .filter(|a| seen.insert(a.name.to_lowercase()))
+        .collect()
 }
 
 /// Asks for a rescan whenever a `.desktop` file appears, changes or goes
@@ -112,15 +114,21 @@ fn watch_application_dirs(tx: Sender<Msg>) -> Option<notify::RecommendedWatcher>
         if matches!(event.kind, EventKind::Access(_)) {
             return;
         }
-        let relevant =
-            event.need_rescan() || event.paths.iter().any(|p| p.extension().is_some_and(|x| x == "desktop"));
+        let relevant = event.need_rescan()
+            || event
+                .paths
+                .iter()
+                .any(|p| p.extension().is_some_and(|x| x == "desktop"));
         if relevant {
             let _ = tx.send(Msg::Rescan);
         }
     })
     .inspect_err(|e| tracing::warn!(%e, "cannot watch applications folders"))
     .ok()?;
-    for dir in desktop::application_dirs().into_iter().filter(|d| d.is_dir()) {
+    for dir in desktop::application_dirs()
+        .into_iter()
+        .filter(|d| d.is_dir())
+    {
         if let Err(e) = watcher.watch(&dir, RecursiveMode::Recursive) {
             tracing::debug!(%e, dir = %dir.display(), "not watching applications folder");
         }
@@ -146,42 +154,55 @@ impl AppsProvider {
         let (tx, rx) = mpsc::channel::<Msg>();
         #[cfg(not(windows))]
         let watcher = watch_application_dirs(tx.clone());
-        let _ = thread::Builder::new().name("yaltri-apps".into()).spawn(move || {
-            // Lives as long as the thread, so changes keep arriving.
-            #[cfg(not(windows))]
-            let _watcher = watcher;
-            let mut games = games;
-            loop {
-                let mut found = discover(&games);
-                let game_count = found.iter().filter(|a| a.launcher.is_some()).count();
-                tracing::info!(count = found.len(), games = game_count, "applications discovered");
-                // Publish right away; icons follow (first run extracts them).
-                *shared.write().unwrap() = found.clone();
-                let started = std::time::Instant::now();
-                attach_icons(&mut found, &icon_cache);
-                let with_icon = found.iter().filter(|a| a.icon.is_some()).count();
-                tracing::info!(with_icon, took = ?started.elapsed(), "application icons ready");
-                *shared.write().unwrap() = found;
-                match rx.recv_timeout(REFRESH_EVERY) {
-                    Ok(msg) => {
-                        // Fold a burst (an install, repeated clicks) into one pass.
-                        thread::sleep(SETTLE);
-                        for msg in std::iter::once(msg).chain(rx.try_iter()) {
-                            if let Msg::Games(new) = msg {
-                                games = new;
+        let _ = thread::Builder::new()
+            .name("yaltri-apps".into())
+            .spawn(move || {
+                // Lives as long as the thread, so changes keep arriving.
+                #[cfg(not(windows))]
+                let _watcher = watcher;
+                let mut games = games;
+                loop {
+                    let mut found = discover(&games);
+                    let game_count = found.iter().filter(|a| a.launcher.is_some()).count();
+                    tracing::info!(
+                        count = found.len(),
+                        games = game_count,
+                        "applications discovered"
+                    );
+                    // Publish right away; icons follow (first run extracts them).
+                    *shared.write().unwrap() = found.clone();
+                    let started = std::time::Instant::now();
+                    attach_icons(&mut found, &icon_cache);
+                    let with_icon = found.iter().filter(|a| a.icon.is_some()).count();
+                    tracing::info!(with_icon, took = ?started.elapsed(), "application icons ready");
+                    *shared.write().unwrap() = found;
+                    match rx.recv_timeout(REFRESH_EVERY) {
+                        Ok(msg) => {
+                            // Fold a burst (an install, repeated clicks) into one pass.
+                            thread::sleep(SETTLE);
+                            for msg in std::iter::once(msg).chain(rx.try_iter()) {
+                                if let Msg::Games(new) = msg {
+                                    games = new;
+                                }
                             }
                         }
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     }
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
-            }
-        });
-        Self { refresh: Some(tx), ..Self::with_apps(apps) }
+            });
+        Self {
+            refresh: Some(tx),
+            ..Self::with_apps(apps)
+        }
     }
 
     fn with_apps(apps: Arc<RwLock<Vec<App>>>) -> Self {
-        Self { apps, matcher: Mutex::new(Matcher::new(Config::DEFAULT)), refresh: None }
+        Self {
+            apps,
+            matcher: Mutex::new(Matcher::new(Config::DEFAULT)),
+            refresh: None,
+        }
     }
 
     /// Re-discovers now with these launchers enabled.
@@ -231,7 +252,11 @@ impl SearchProvider for AppsProvider {
             // Inside a scope an empty query lists everything of that kind;
             // usage history then lifts the ones opened often.
             let apps = self.apps.read().unwrap();
-            let mut items: Vec<SearchItem> = apps.iter().filter(|a| in_scope(a)).map(|a| item(a, SCORE_BASE)).collect();
+            let mut items: Vec<SearchItem> = apps
+                .iter()
+                .filter(|a| in_scope(a))
+                .map(|a| item(a, SCORE_BASE))
+                .collect();
             items.sort_by_cached_key(|i| i.title.to_lowercase());
             return items;
         }
@@ -250,10 +275,11 @@ impl SearchProvider for AppsProvider {
                     .filter(|w| !w.is_empty())
                     .collect();
                 let initials: String = words.iter().filter_map(|w| w.chars().next()).collect();
-                let keyword = app
-                    .keywords
-                    .iter()
-                    .any(|k| k.to_lowercase().split_whitespace().any(|w| w.starts_with(&lower)));
+                let keyword = app.keywords.iter().any(|k| {
+                    k.to_lowercase()
+                        .split_whitespace()
+                        .any(|w| w.starts_with(&lower))
+                });
 
                 // Admission: a recognizable match, not scattered letters.
                 let bonus = if name_lower == lower {
@@ -272,12 +298,18 @@ impl SearchProvider for AppsProvider {
                     return None;
                 };
                 // Fuzzy quality only orders the admitted apps.
-                let fuzzy = pattern.score(Utf32Str::new(&app.name, &mut buf), &mut matcher).unwrap_or(0);
+                let fuzzy = pattern
+                    .score(Utf32Str::new(&app.name, &mut buf), &mut matcher)
+                    .unwrap_or(0);
                 let score = SCORE_BASE + bonus + (fuzzy / 4).min(150);
                 Some(item(app, score.min(SCORE_MAX - 1)))
             })
             .collect();
-        items.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.title.len().cmp(&b.title.len())));
+        items.sort_by(|a, b| {
+            b.score
+                .cmp(&a.score)
+                .then_with(|| a.title.len().cmp(&b.title.len()))
+        });
         items.truncate(12);
         items
     }
@@ -285,7 +317,11 @@ impl SearchProvider for AppsProvider {
 
 /// Games are tagged apart from apps so the launcher can filter them.
 fn item_kind(app: &App) -> ItemKind {
-    if app.launcher.is_some() { ItemKind::Game } else { ItemKind::App }
+    if app.launcher.is_some() {
+        ItemKind::Game
+    } else {
+        ItemKind::App
+    }
 }
 
 fn item(app: &App, score: u32) -> SearchItem {
@@ -305,7 +341,10 @@ mod tests {
 
     #[test]
     fn scattered_letters_do_not_match() {
-        let p = provider(vec![app("Epic Games Launcher", &[]), app("Calculator", &[])]);
+        let p = provider(vec![
+            app("Epic Games Launcher", &[]),
+            app("Calculator", &[]),
+        ]);
         assert_eq!(titles(&p, "calc"), ["Calculator"]);
     }
 
@@ -334,12 +373,26 @@ mod tests {
         let mut pal = app("Palworld", &[]);
         pal.launcher = Some(Launcher::Xbox);
         let p = provider(vec![app("Paint", &[]), pal]);
-        let scoped = |q, scope| p.query_scoped(q, scope).into_iter().map(|i| (i.title, i.kind)).collect::<Vec<_>>();
-        assert_eq!(scoped("pa", Scope::Games), [("Palworld".to_owned(), ItemKind::Game)]);
-        assert_eq!(scoped("pa", Scope::Apps), [("Paint".to_owned(), ItemKind::App)]);
+        let scoped = |q, scope| {
+            p.query_scoped(q, scope)
+                .into_iter()
+                .map(|i| (i.title, i.kind))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            scoped("pa", Scope::Games),
+            [("Palworld".to_owned(), ItemKind::Game)]
+        );
+        assert_eq!(
+            scoped("pa", Scope::Apps),
+            [("Paint".to_owned(), ItemKind::App)]
+        );
         assert_eq!(scoped("pa", Scope::All).len(), 2);
         // An empty query lists the whole scope, but nothing when unscoped.
-        assert_eq!(scoped("", Scope::Games), [("Palworld".to_owned(), ItemKind::Game)]);
+        assert_eq!(
+            scoped("", Scope::Games),
+            [("Palworld".to_owned(), ItemKind::Game)]
+        );
         assert!(scoped("", Scope::All).is_empty());
     }
 
@@ -373,7 +426,11 @@ mod tests {
     fn scores_stay_in_band() {
         let p = provider(vec![app("Code", &[]), app("Codex Helper Tool", &[])]);
         for item in p.query("code") {
-            assert!((SCORE_BASE..=SCORE_MAX).contains(&item.score), "{}", item.score);
+            assert!(
+                (SCORE_BASE..=SCORE_MAX).contains(&item.score),
+                "{}",
+                item.score
+            );
         }
     }
 

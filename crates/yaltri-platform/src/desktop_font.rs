@@ -20,7 +20,10 @@ mod imp {
     use std::process::Command;
 
     pub fn family() -> Option<String> {
-        let value = run("gsettings", &["get", "org.gnome.desktop.interface", "font-name"])?;
+        let value = run(
+            "gsettings",
+            &["get", "org.gnome.desktop.interface", "font-name"],
+        )?;
         family_from_setting(&value)
     }
 
@@ -33,24 +36,35 @@ mod imp {
     /// Pixel size the shell draws the interface font at: the setting's
     /// points at 96 dpi, times GNOME's text scaling factor.
     pub fn size_px() -> Option<f32> {
-        let points = size_from_setting(&run("gsettings", &["get", "org.gnome.desktop.interface", "font-name"])?)?;
-        let scaling = run("gsettings", &["get", "org.gnome.desktop.interface", "text-scaling-factor"])
-            .and_then(|v| v.parse::<f32>().ok())
-            .filter(|f| *f > 0.)
-            .unwrap_or(1.);
+        let points = size_from_setting(&run(
+            "gsettings",
+            &["get", "org.gnome.desktop.interface", "font-name"],
+        )?)?;
+        let scaling = run(
+            "gsettings",
+            &["get", "org.gnome.desktop.interface", "text-scaling-factor"],
+        )
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|f| *f > 0.)
+        .unwrap_or(1.);
         Some(points * 96. / 72. * scaling)
     }
 
     fn run(cmd: &str, args: &[&str]) -> Option<String> {
         let out = Command::new(cmd).args(args).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
 
     /// `'Ubuntu 11'` -> `Ubuntu`: a GSettings string, a Pango font description
     /// with the size last.
     pub(super) fn family_from_setting(value: &str) -> Option<String> {
         let name = value.trim().trim_matches('\'').trim();
-        let family = name.rsplit_once(' ').filter(|(_, size)| size.parse::<f32>().is_ok()).map_or(name, |(f, _)| f);
+        let family = name
+            .rsplit_once(' ')
+            .filter(|(_, size)| size.parse::<f32>().is_ok())
+            .map_or(name, |(f, _)| f);
         let family = family.trim().trim_end_matches(',');
         (!family.is_empty() && family.parse::<f32>().is_err()).then(|| family.to_owned())
     }
@@ -72,7 +86,9 @@ mod imp {
     };
 
     pub fn family() -> Option<String> {
-        let fonts = std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("Fonts");
+        let fonts = std::env::var_os("WINDIR")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+            .join("Fonts");
         if fonts.join("SegUIVar.ttf").exists() {
             return Some("Segoe UI Variable Text".to_owned());
         }
@@ -86,7 +102,12 @@ mod imp {
         metrics.cbSize = size_of::<NONCLIENTMETRICSW>() as u32;
         // SAFETY: the buffer is a NONCLIENTMETRICSW of the size passed.
         let ok = unsafe {
-            SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, metrics.cbSize, (&raw mut metrics).cast(), 0)
+            SystemParametersInfoW(
+                SPI_GETNONCLIENTMETRICS,
+                metrics.cbSize,
+                (&raw mut metrics).cast(),
+                0,
+            )
         };
         if ok == 0 {
             return None;
@@ -109,10 +130,22 @@ mod tests {
     #[test]
     fn gnome_setting_drops_the_size() {
         use super::imp::family_from_setting;
-        assert_eq!(family_from_setting("'Ubuntu 11'").as_deref(), Some("Ubuntu"));
-        assert_eq!(family_from_setting("'Noto Sans 10.5'").as_deref(), Some("Noto Sans"));
-        assert_eq!(family_from_setting("'Cantarell'").as_deref(), Some("Cantarell"));
-        assert_eq!(family_from_setting("'Fira Sans, 12'").as_deref(), Some("Fira Sans"));
+        assert_eq!(
+            family_from_setting("'Ubuntu 11'").as_deref(),
+            Some("Ubuntu")
+        );
+        assert_eq!(
+            family_from_setting("'Noto Sans 10.5'").as_deref(),
+            Some("Noto Sans")
+        );
+        assert_eq!(
+            family_from_setting("'Cantarell'").as_deref(),
+            Some("Cantarell")
+        );
+        assert_eq!(
+            family_from_setting("'Fira Sans, 12'").as_deref(),
+            Some("Fira Sans")
+        );
         assert_eq!(family_from_setting("''"), None);
         assert_eq!(family_from_setting("'11'"), None);
     }

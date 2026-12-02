@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, KeystrokeEvent, ObjectFit, ParentElement as _, Render, ScrollHandle, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, Subscription, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions, div, img, point, px, size,
+    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, KeystrokeEvent, ObjectFit, ParentElement as _, Render,
+    ScrollHandle, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription,
+    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, div, img,
+    point, px, size,
 };
 use yaltri_core::search::search_all;
 use yaltri_core::{ItemAction, ItemKind, Scope, SearchItem};
@@ -53,7 +54,11 @@ const HINT_OUT: f32 = 220.;
 const HINT_COUNT: usize = 8;
 
 pub fn toggle(cx: &mut App) {
-    if let Some(handle) = cx.global::<Daemon>().launcher_window.filter(|h| cx.windows().contains(h)) {
+    if let Some(handle) = cx
+        .global::<Daemon>()
+        .launcher_window
+        .filter(|h| cx.windows().contains(h))
+    {
         let _ = handle.update(cx, |view, window, cx| {
             if let Ok(view) = view.downcast::<Launcher>() {
                 view.update(cx, |this, cx| this.close(window, cx));
@@ -110,7 +115,10 @@ fn card_height(content: Content) -> f32 {
 }
 
 fn window_size(card: f32) -> gpui_kit::Size<gpui_kit::Pixels> {
-    size(px(WIDTH + SHADOW_X * 2.), px(card + SHADOW_TOP + SHADOW_BOTTOM))
+    size(
+        px(WIDTH + SHADOW_X * 2.),
+        px(card + SHADOW_TOP + SHADOW_BOTTOM),
+    )
 }
 
 fn window_options(session: Session, card: f32, cx: &App) -> WindowOptions {
@@ -205,7 +213,8 @@ pub struct Launcher {
 
 impl Launcher {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(scope_placeholder(Scope::All)));
+        let input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(scope_placeholder(Scope::All)));
 
         let on_change = cx.subscribe_in(&input, window, |this, _, event, window, cx| {
             if !matches!(event, InputEvent::Change) {
@@ -215,7 +224,8 @@ impl Launcher {
             let value = this.input.read(cx).value().to_string();
             if let Some((scope, rest)) = Scope::from_prefix(&value) {
                 let rest = rest.to_owned();
-                this.input.update(cx, |input, cx| input.set_value(rest, window, cx));
+                this.input
+                    .update(cx, |input, cx| input.set_value(rest, window, cx));
                 this.set_scope(scope, window, cx);
                 return;
             }
@@ -238,7 +248,9 @@ impl Launcher {
             if window.window_handle() != this_window {
                 return;
             }
-            let handled = weak.update(cx, |this, cx| this.on_key(event, window, cx)).unwrap_or(false);
+            let handled = weak
+                .update(cx, |this, cx| this.on_key(event, window, cx))
+                .unwrap_or(false);
             if handled {
                 cx.stop_propagation();
             }
@@ -280,7 +292,12 @@ impl Launcher {
             hint_since: Instant::now(),
             framed_dark: None,
             _hints: hints,
-            _subscriptions: vec![on_change, on_activation, on_key, theme::follow_system(window, cx)],
+            _subscriptions: vec![
+                on_change,
+                on_activation,
+                on_key,
+                theme::follow_system(window, cx),
+            ],
         }
     }
 
@@ -299,7 +316,12 @@ impl Launcher {
         .detach();
     }
 
-    fn on_key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn on_key(
+        &mut self,
+        event: &KeystrokeEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let ks = &event.keystroke;
         match ks.key.as_str() {
             "escape" => self.close(window, cx),
@@ -319,7 +341,9 @@ impl Launcher {
 
     fn set_scope(&mut self, scope: Scope, window: &mut Window, cx: &mut Context<Self>) {
         self.scope = scope;
-        self.input.update(cx, |input, cx| input.set_placeholder(scope_placeholder(scope), window, cx));
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(scope_placeholder(scope), window, cx)
+        });
         self.run_search(window, cx);
         cx.notify();
     }
@@ -348,12 +372,16 @@ impl Launcher {
             let items = background
                 .spawn(async move {
                     let boost = |item: &SearchItem| {
-                        item.action.history_key().map_or(0, |k| history.lock().map_or(0, |h| h.boost(&k)))
+                        item.action
+                            .history_key()
+                            .map_or(0, |k| history.lock().map_or(0, |h| h.boost(&k)))
                     };
                     search_all(&providers, &query, scope, limit, &boost)
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| this.set_items(items, answered, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.set_items(items, answered, window, cx)
+            });
         }));
     }
 
@@ -367,7 +395,13 @@ impl Launcher {
         }
     }
 
-    fn set_items(&mut self, items: Vec<SearchItem>, answered: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_items(
+        &mut self,
+        items: Vec<SearchItem>,
+        answered: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.items = items;
         self.answered = answered;
         self.selected = 0;
@@ -376,7 +410,13 @@ impl Launcher {
         cx.notify();
     }
 
-    fn accept(&mut self, index: usize, alternate: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn accept(
+        &mut self,
+        index: usize,
+        alternate: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(item) = self.items.get(index).cloned() else {
             return;
         };
@@ -393,7 +433,11 @@ impl Launcher {
                 }
                 ItemAction::Open(path) => open::that_detached(path).map_err(Into::into),
                 ItemAction::OpenUrl(url) => open::that_detached(url).map_err(Into::into),
-                ItemAction::Run { program, args, terminal } => launch::run(program, args, *terminal),
+                ItemAction::Run {
+                    program,
+                    args,
+                    terminal,
+                } => launch::run(program, args, *terminal),
             }
         };
         if let Err(e) = result {
@@ -409,7 +453,11 @@ const ICON_SIZE: f32 = 28.;
 /// the kind of result.
 fn item_icon(item: &SearchItem, p: &Palette) -> AnyElement {
     if let Some(path) = &item.icon {
-        return img(path.clone()).size(px(ICON_SIZE)).flex_none().object_fit(ObjectFit::Contain).into_any_element();
+        return img(path.clone())
+            .size(px(ICON_SIZE))
+            .flex_none()
+            .object_fit(ObjectFit::Contain)
+            .into_any_element();
     }
     let (name, bg, fg) = match item.kind {
         ItemKind::Calc => ("calculator", p.accent, p.accent_fg),
@@ -442,7 +490,10 @@ fn app_location(raw: &str) -> String {
 fn subtitle(item: &SearchItem) -> String {
     match item.kind {
         ItemKind::Calc => tf("launcher.subtitle.calc", &[("expr", &item.subtitle)]),
-        ItemKind::App => tf("launcher.subtitle.app", &[("where", &app_location(&item.subtitle))]),
+        ItemKind::App => tf(
+            "launcher.subtitle.app",
+            &[("where", &app_location(&item.subtitle))],
+        ),
         ItemKind::Game | ItemKind::File => item.subtitle.clone(),
         ItemKind::Folder => tf("launcher.subtitle.folder", &[("path", &item.subtitle)]),
     }
@@ -457,14 +508,22 @@ fn action_label(kind: ItemKind) -> &'static str {
 }
 
 impl Launcher {
-    fn row(&self, ix: usize, item: &SearchItem, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn row(
+        &self,
+        ix: usize,
+        item: &SearchItem,
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let selected = ix == self.selected;
         let title = div()
             .ts(14., 20.)
             .font_weight(FontWeight::MEDIUM)
             .text_color(p.foreground)
             .truncate()
-            .when(item.kind == ItemKind::Calc, |d| d.font_family(theme::mono_font()))
+            .when(item.kind == ItemKind::Calc, |d| {
+                d.font_family(theme::mono_font())
+            })
             .child(item.title.clone());
         div()
             .id(ix)
@@ -486,7 +545,13 @@ impl Launcher {
                     .flex()
                     .flex_col()
                     .child(title)
-                    .child(div().ts(12., 16.).text_color(p.muted).truncate().child(subtitle(item))),
+                    .child(
+                        div()
+                            .ts(12., 16.)
+                            .text_color(p.muted)
+                            .truncate()
+                            .child(subtitle(item)),
+                    ),
             )
             .when(selected, |row| {
                 row.child(
@@ -498,7 +563,11 @@ impl Launcher {
                         .text_size(px(12.))
                         .text_color(p.muted)
                         .child(action_label(item.kind))
-                        .child(ui::keycap(ui::icon("corner-down-left", 12., p.foreground), 20., p)),
+                        .child(ui::keycap(
+                            ui::icon("corner-down-left", 12., p.foreground),
+                            20.,
+                            p,
+                        )),
                 )
             })
             .on_click(cx.listener(move |this, _, window, cx| this.accept(ix, false, window, cx)))
@@ -506,7 +575,9 @@ impl Launcher {
 
     fn no_results(&self, p: &Palette) -> impl IntoElement {
         let hint = if self.scope == Scope::All {
-            div().child(t("launcher.no_results.hint_all")).into_any_element()
+            div()
+                .child(t("launcher.no_results.hint_all"))
+                .into_any_element()
         } else {
             div()
                 .flex()
@@ -514,7 +585,10 @@ impl Launcher {
                 .justify_center()
                 .items_center()
                 .gap(px(4.))
-                .child(tf("launcher.no_results.hint_filter", &[("filter", scope_label(self.scope))]))
+                .child(tf(
+                    "launcher.no_results.hint_filter",
+                    &[("filter", scope_label(self.scope))],
+                ))
                 .child(ui::keycap("Tab", 18., p))
                 .child(t("launcher.no_results.hint_tab"))
                 .into_any_element()
@@ -544,7 +618,10 @@ impl Launcher {
                     .ts(14., 20.)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.foreground)
-                    .child(tf("launcher.no_results.title", &[("query", self.answered.trim())])),
+                    .child(tf(
+                        "launcher.no_results.title",
+                        &[("query", self.answered.trim())],
+                    )),
             )
             .child(div().ts(12., 16.).text_color(p.muted).child(hint))
     }
@@ -579,7 +656,11 @@ impl Launcher {
             .flex()
             .gap(px(5.))
             .child(t(&format!("launcher.hint{n}.prefix")))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(t(&format!("launcher.hint{n}.example"))))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t(&format!("launcher.hint{n}.example"))),
+            )
     }
 }
 
@@ -594,7 +675,10 @@ impl Render for Launcher {
 
         // Open: fade in and slide down 4 px; close: fade out.
         let (opacity, dy) = match self.closing {
-            Some(at) => (1. - (at.elapsed().as_secs_f32() / CLOSE_ANIM.as_secs_f32()).clamp(0., 1.), 0.),
+            Some(at) => (
+                1. - (at.elapsed().as_secs_f32() / CLOSE_ANIM.as_secs_f32()).clamp(0., 1.),
+                0.,
+            ),
             None => {
                 let k = ease_out(self.opened.elapsed().as_secs_f32() / OPEN_ANIM.as_secs_f32());
                 (k, -4. * (1. - k))
@@ -643,16 +727,24 @@ impl Render for Launcher {
             .items_center()
             .gap(px(12.))
             .child(ui::mark(20., p.muted, p.accent_strong))
-            .child(div().flex_1().min_w_0().child(Input::new(&self.input)
-                    .appearance(false)
-                    .text_size(px(17.))
-                    // Text starts right after the mark, where the hints are.
-                    .px_0()))
+            .child(
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.input)
+                        .appearance(false)
+                        .text_size(px(17.))
+                        // Text starts right after the mark, where the hints are.
+                        .px_0(),
+                ),
+            )
             .children(hint_overlay);
 
         let content = self.content();
-        let rows: Vec<AnyElement> =
-            self.items.iter().enumerate().map(|(ix, item)| self.row(ix, item, p, cx).into_any_element()).collect();
+        let rows: Vec<AnyElement> = self
+            .items
+            .iter()
+            .enumerate()
+            .map(|(ix, item)| self.row(ix, item, p, cx).into_any_element())
+            .collect();
         let below = match content {
             Content::Empty => None,
             Content::Rows(n) => Some(
@@ -679,22 +771,35 @@ impl Render for Launcher {
             .overflow_hidden()
             .bg(p.surface)
             .when(!cfg!(windows), |card| {
-                card.border_1().border_color(p.border).rounded(px(R_LG)).shadow(p.shadow_lg.clone())
+                card.border_1()
+                    .border_color(p.border)
+                    .rounded(px(R_LG))
+                    .shadow(p.shadow_lg.clone())
             })
             .text_color(p.foreground)
             .font_family(theme::ui_font())
             .child(input_row)
             .child(chips_row)
-            .when_some(below, |card, below| card.child(div().h(px(1.)).flex_none().bg(p.border)).child(below));
+            .when_some(below, |card, below| {
+                card.child(div().h(px(1.)).flex_none().bg(p.border))
+                    .child(below)
+            });
 
         // Linux: X11 cuts the window to our rounded frame with a 1-bit shape
         // (`ui::round_corners`), so the card's anti-aliased corner pixels
         // that survive the cut show whatever is under them. On an opaque
         // swapchain (NVIDIA) that is black, which left a dark, jagged arc.
         // Backing the card in its border color keeps the cut edge clean.
-        let card = div().when(cfg!(target_os = "linux"), |d| d.bg(p.border)).child(card);
+        let card = div()
+            .when(cfg!(target_os = "linux"), |d| d.bg(p.border))
+            .child(card);
 
-        div().size_full().pt(px(SHADOW_TOP + dy)).px(px(SHADOW_X)).opacity(opacity).child(card)
+        div()
+            .size_full()
+            .pt(px(SHADOW_TOP + dy))
+            .px(px(SHADOW_X))
+            .opacity(opacity)
+            .child(card)
     }
 }
 

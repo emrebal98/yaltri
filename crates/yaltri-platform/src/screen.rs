@@ -39,10 +39,17 @@ impl Screenshot {
         let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
         let mut bgra = Vec::with_capacity((w * h * 4) as usize);
         for row in y0..y1 {
-            let start = ((row - self.y) as usize * self.width as usize + (x0 - self.x) as usize) * 4;
+            let start =
+                ((row - self.y) as usize * self.width as usize + (x0 - self.x) as usize) * 4;
             bgra.extend_from_slice(&self.bgra[start..start + w as usize * 4]);
         }
-        Screenshot { x: x0, y: y0, width: w, height: h, bgra }
+        Screenshot {
+            x: x0,
+            y: y0,
+            width: w,
+            height: h,
+            bgra,
+        }
     }
 }
 
@@ -72,8 +79,18 @@ pub fn round_popup(hwnd: isize, border: u32) {
     // SAFETY: `hwnd` is a live window of this process; the values are the
     // documented 4-byte types for these attributes.
     unsafe {
-        DwmSetWindowAttribute(hwnd as _, DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&corner as *const i32).cast(), 4);
-        DwmSetWindowAttribute(hwnd as _, DWMWA_BORDER_COLOR as u32, (&colorref as *const u32).cast(), 4);
+        DwmSetWindowAttribute(
+            hwnd as _,
+            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+            (&corner as *const i32).cast(),
+            4,
+        );
+        DwmSetWindowAttribute(
+            hwnd as _,
+            DWMWA_BORDER_COLOR as u32,
+            (&colorref as *const u32).cast(),
+            4,
+        );
     }
 }
 
@@ -83,12 +100,25 @@ pub fn round_popup(hwnd: isize, border: u32) {
 pub fn wheel_lines_per_notch() -> f32 {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETWHEELSCROLLLINES, SystemParametersInfoW};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SPI_GETWHEELSCROLLLINES, SystemParametersInfoW,
+        };
         let mut lines: u32 = 3;
         // SAFETY: SPI_GETWHEELSCROLLLINES writes one u32.
-        let ok = unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, (&mut lines as *mut u32).cast(), 0) };
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETWHEELSCROLLLINES,
+                0,
+                (&mut lines as *mut u32).cast(),
+                0,
+            )
+        };
         // 0 disables scrolling; u32::MAX means "one page": treat both as 1.
-        if ok != 0 && lines > 0 && lines != u32::MAX { lines as f32 } else { 1. }
+        if ok != 0 && lines > 0 && lines != u32::MAX {
+            lines as f32
+        } else {
+            1.
+        }
     }
     #[cfg(not(windows))]
     {
@@ -106,18 +136,26 @@ mod imp {
     use super::*;
     use anyhow::bail;
     use windows_sys::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap, CreateCompatibleDC,
-        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap,
+        CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC,
+        SRCCOPY, SelectObject,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+        SM_YVIRTUALSCREEN,
     };
 
     pub fn capture() -> Result<Screenshot> {
         // SAFETY: plain GDI calls; every handle is released before returning.
         unsafe {
-            let (x, y) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-            let (w, h) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+            let (x, y) = (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+            );
+            let (w, h) = (
+                GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN),
+            );
             if w <= 0 || h <= 0 {
                 bail!("no desktop to capture");
             }
@@ -139,7 +177,15 @@ mod imp {
             };
             let mut bgra = vec![0u8; (w * h * 4) as usize];
             SelectObject(mem, old);
-            let lines = GetDIBits(mem, bitmap, 0, h as u32, bgra.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS);
+            let lines = GetDIBits(
+                mem,
+                bitmap,
+                0,
+                h as u32,
+                bgra.as_mut_ptr().cast(),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
 
             DeleteObject(bitmap);
             DeleteDC(mem);
@@ -152,7 +198,13 @@ mod imp {
             for px in bgra.chunks_exact_mut(4) {
                 px[3] = 255;
             }
-            Ok(Screenshot { x, y, width: w as u32, height: h as u32, bgra })
+            Ok(Screenshot {
+                x,
+                y,
+                width: w as u32,
+                height: h as u32,
+                bgra,
+            })
         }
     }
 }
@@ -187,7 +239,13 @@ mod imp {
         for px in bgra.chunks_exact_mut(4) {
             px[3] = 255;
         }
-        Ok(Screenshot { x: 0, y: 0, width: w as u32, height: h as u32, bgra })
+        Ok(Screenshot {
+            x: 0,
+            y: 0,
+            width: w as u32,
+            height: h as u32,
+            bgra,
+        })
     }
 }
 
@@ -196,7 +254,10 @@ mod imp {
 #[cfg(target_os = "linux")]
 pub async fn pick_color_portal() -> Result<Option<[u8; 3]>> {
     use anyhow::Context;
-    let request = ashpd::desktop::Color::pick().send().await.context("color picker portal unavailable")?;
+    let request = ashpd::desktop::Color::pick()
+        .send()
+        .await
+        .context("color picker portal unavailable")?;
     match request.response() {
         Ok(color) => {
             let to = |v: f64| (v.clamp(0., 1.) * 255.).round() as u8;
@@ -219,7 +280,13 @@ mod tests {
                 bgra.extend_from_slice(&[x, y, 100, 255]);
             }
         }
-        Screenshot { x: -1, y: 0, width: 3, height: 2, bgra }
+        Screenshot {
+            x: -1,
+            y: 0,
+            width: 3,
+            height: 2,
+            bgra,
+        }
     }
 
     #[test]
@@ -253,14 +320,29 @@ mod tests {
 #[cfg(windows)]
 pub fn set_height(hwnd: isize, height: i32, grow_up: bool) {
     use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
-    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
+    };
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
     // SAFETY: `hwnd` is a live window handle owned by this process.
     unsafe {
         if GetWindowRect(hwnd as _, &mut r) == 0 {
             return;
         }
         let y = if grow_up { r.bottom - height } else { r.top };
-        SetWindowPos(hwnd as _, std::ptr::null_mut(), r.left, y, r.right - r.left, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(
+            hwnd as _,
+            std::ptr::null_mut(),
+            r.left,
+            y,
+            r.right - r.left,
+            height,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }

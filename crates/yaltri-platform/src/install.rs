@@ -16,7 +16,9 @@ const EXE_NAME: &str = "yaltri.exe";
 const REPO_URL: &str = "https://github.com/emrebal98/yaltri";
 
 fn env_dir(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute())
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 /// `%LOCALAPPDATA%\Programs\Yaltri`.
@@ -35,9 +37,14 @@ fn shortcut_path() -> Option<PathBuf> {
 
 /// Whether `exe` is the installed copy (Windows paths ignore case).
 pub fn is_installed_copy(exe: &Path) -> bool {
-    let Some(target) = installed_exe() else { return false };
+    let Some(target) = installed_exe() else {
+        return false;
+    };
     let normalize = |p: &Path| {
-        std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned()).to_string_lossy().to_lowercase()
+        std::fs::canonicalize(p)
+            .unwrap_or_else(|_| p.to_owned())
+            .to_string_lossy()
+            .to_lowercase()
     };
     normalize(exe) == normalize(&target)
 }
@@ -99,7 +106,10 @@ pub fn delete_install_dir_after_exit() -> Result<()> {
         bail!("refusing to delete unexpected folder {}", dir.display());
     }
     std::process::Command::new("cmd.exe")
-        .raw_arg(format!("/C ping -n 3 127.0.0.1 >NUL & rmdir /S /Q \"{}\"", dir.display()))
+        .raw_arg(format!(
+            "/C ping -n 3 127.0.0.1 >NUL & rmdir /S /Q \"{}\"",
+            dir.display()
+        ))
         .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
         .spawn()
         .context("starting cleanup")?;
@@ -108,8 +118,8 @@ pub fn delete_install_dir_after_exit() -> Result<()> {
 
 fn write_shortcut(exe: &Path) -> Result<()> {
     use windows::Win32::System::Com::{
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-        IPersistFile,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize, IPersistFile,
     };
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::{HSTRING, Interface as _};
@@ -130,7 +140,8 @@ fn write_shortcut(exe: &Path) -> Result<()> {
             link.SetWorkingDirectory(&dir_w)?;
             link.SetIconLocation(&exe_w, 0)?;
             link.SetDescription(&HSTRING::from("Search and color picker in the tray"))?;
-            link.cast::<IPersistFile>()?.Save(&HSTRING::from(path.as_os_str()), true)
+            link.cast::<IPersistFile>()?
+                .Save(&HSTRING::from(path.as_os_str()), true)
         })();
         if init.is_ok() {
             CoUninitialize();
@@ -141,8 +152,13 @@ fn write_shortcut(exe: &Path) -> Result<()> {
 
 fn write_uninstall_entry(exe: &Path, version: &str) -> Result<()> {
     let exe_s = exe.display().to_string();
-    let dir_s = exe.parent().map(|d| d.display().to_string()).unwrap_or_default();
-    let size_kb = std::fs::metadata(exe).map(|m| (m.len() / 1024) as u32).unwrap_or(0);
+    let dir_s = exe
+        .parent()
+        .map(|d| d.display().to_string())
+        .unwrap_or_default();
+    let size_kb = std::fs::metadata(exe)
+        .map(|m| (m.len() / 1024) as u32)
+        .unwrap_or(0);
     for (name, value) in [
         ("DisplayName", "Yaltri"),
         ("DisplayVersion", version),
@@ -168,10 +184,20 @@ fn set_value(name: &str, kind: u32, data: &[u8]) -> Result<()> {
     let (key, name_w) = (wide(UNINSTALL_KEY), wide(name));
     // SAFETY: NUL-terminated strings; `data` is valid for its length.
     let status = unsafe {
-        RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name_w.as_ptr(), kind, data.as_ptr().cast(), data.len() as u32)
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name_w.as_ptr(),
+            kind,
+            data.as_ptr().cast(),
+            data.len() as u32,
+        )
     };
     if status != 0 {
-        bail!("writing {name}: {}", std::io::Error::from_raw_os_error(status as i32));
+        bail!(
+            "writing {name}: {}",
+            std::io::Error::from_raw_os_error(status as i32)
+        );
     }
     Ok(())
 }
@@ -187,8 +213,17 @@ fn set_dword(name: &str, value: u32) -> Result<()> {
 
 /// A Yes/No question box with no owner window; true on "Yes".
 pub fn ask_yes_no(title: &str, text: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
+    };
     let (title, text) = (wide(title), wide(text));
     // SAFETY: NUL-terminated strings; no owner window.
-    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_YESNO | MB_ICONQUESTION) == IDYES }
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_ICONQUESTION,
+        ) == IDYES
+    }
 }

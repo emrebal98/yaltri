@@ -7,12 +7,16 @@ use anyhow::{Context, Result};
 
 /// Starts `program` detached from Yaltri (it keeps running if Yaltri exits).
 pub fn run(program: &str, args: &[String], terminal: bool) -> Result<()> {
-    let mut cmd = if terminal { terminal_command(program, args)? } else {
+    let mut cmd = if terminal {
+        terminal_command(program, args)?
+    } else {
         let mut c = Command::new(program);
         c.args(args);
         c
     };
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
         cmd.current_dir(home);
     }

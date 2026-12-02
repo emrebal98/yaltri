@@ -23,23 +23,38 @@ fn main() {
 
     let rc_path = out.join("yaltri.rc");
     let escaped = ico_path.display().to_string().replace('\\', "\\\\");
-    std::fs::write(&rc_path, format!("1 ICON \"{escaped}\"\n{}", version_info())).expect("write rc");
-    embed_resource::compile(&rc_path, embed_resource::NONE).manifest_optional().expect("embedding resources");
+    std::fs::write(
+        &rc_path,
+        format!("1 ICON \"{escaped}\"\n{}", version_info()),
+    )
+    .expect("write rc");
+    embed_resource::compile(&rc_path, embed_resource::NONE)
+        .manifest_optional()
+        .expect("embedding resources");
 }
 
 /// ICO with every size: small ones as classic 32-bit bitmaps (what the
 /// shell's small-icon paths read reliably), 256 px as PNG.
 fn render_ico(svg_path: &str) -> Vec<u8> {
     let svg = std::fs::read_to_string(svg_path).expect("app icon svg");
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).expect("valid app icon svg");
+    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default())
+        .expect("valid app icon svg");
 
     let images: Vec<(u32, Vec<u8>)> = SIZES
         .iter()
         .map(|&size| {
             let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("pixmap");
             let scale = size as f32 / tree.size().width();
-            resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
-            let data = if size >= 256 { pixmap.encode_png().expect("png") } else { bitmap(&pixmap) };
+            resvg::render(
+                &tree,
+                tiny_skia::Transform::from_scale(scale, scale),
+                &mut pixmap.as_mut(),
+            );
+            let data = if size >= 256 {
+                pixmap.encode_png().expect("png")
+            } else {
+                bitmap(&pixmap)
+            };
             (size, data)
         })
         .collect();
@@ -88,9 +103,19 @@ fn bitmap(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
 /// VERSIONINFO: the name Windows shows for the process and startup entry.
 fn version_info() -> String {
     let version = std::env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
-    let mut parts: Vec<u32> = version.split(['-', '+']).next().unwrap_or("0").split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    let mut parts: Vec<u32> = version
+        .split(['-', '+'])
+        .next()
+        .unwrap_or("0")
+        .split('.')
+        .map(|p| p.parse().unwrap_or(0))
+        .collect();
     parts.resize(4, 0);
-    let numeric = parts.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    let numeric = parts
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
         r#"
 1 VERSIONINFO

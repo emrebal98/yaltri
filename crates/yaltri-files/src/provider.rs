@@ -15,7 +15,9 @@ pub struct FilesProvider {
 
 impl FilesProvider {
     pub fn new(indexer: &FileIndexer) -> Self {
-        Self { shared: indexer.shared.clone() }
+        Self {
+            shared: indexer.shared.clone(),
+        }
     }
 }
 
@@ -38,11 +40,19 @@ impl SearchProvider for FilesProvider {
                     || hit.path.to_string_lossy().into_owned(),
                     |n| n.to_string_lossy().into_owned(),
                 );
-                let parent = hit.path.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                let parent = hit
+                    .path
+                    .parent()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
                 SearchItem {
                     title,
                     subtitle: parent,
-                    kind: if hit.is_dir { ItemKind::Folder } else { ItemKind::File },
+                    kind: if hit.is_dir {
+                        ItemKind::Folder
+                    } else {
+                        ItemKind::File
+                    },
                     score: hit.score,
                     action: ItemAction::Open(hit.path),
                     icon: None,

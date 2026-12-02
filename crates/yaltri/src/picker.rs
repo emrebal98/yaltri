@@ -14,10 +14,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, Context, FontWeight, InteractiveElement as _, IntoElement, KeystrokeEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement as _, Pixels, Point, Render, RenderImage,
-    ScrollEvent, Styled as _, StyledImage as _, Subscription, Window, WindowBounds, WindowKind, WindowOptions, div,
-    img, px, rgb,
+    AnyWindowHandle, App, AppContext as _, Context, FontWeight, InteractiveElement as _,
+    IntoElement, KeystrokeEvent, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit,
+    ParentElement as _, Pixels, Point, Render, RenderImage, ScrollEvent, Styled as _,
+    StyledImage as _, Subscription, Window, WindowBounds, WindowKind, WindowOptions, div, img, px,
+    rgb,
 };
 use yaltri_color::{Format, Rgb};
 use yaltri_platform::screen::{self, Screenshot};
@@ -93,7 +94,9 @@ fn open_overlays(cx: &mut App) {
             // (measured: 4 px above). Draw and sample relative to it, or the
             // frozen image looks shifted and the picked pixel is wrong.
             let client_origin = client_origin(window).unwrap_or(display_origin);
-            let view = cx.new(|cx| PickerOverlay::new(shot, display_origin, client_origin, size, scale, window, cx));
+            let view = cx.new(|cx| {
+                PickerOverlay::new(shot, display_origin, client_origin, size, scale, window, cx)
+            });
             window.activate_window();
             ui::focus_popup(window);
             view
@@ -125,7 +128,8 @@ fn client_origin(_: &Window) -> Option<(i32, i32)> {
 
 /// Closes every overlay window (deferred: may be called from inside one).
 fn close_overlays(cx: &mut App) {
-    let handles: Vec<AnyWindowHandle> = std::mem::take(&mut cx.global_mut::<Daemon>().picker_windows);
+    let handles: Vec<AnyWindowHandle> =
+        std::mem::take(&mut cx.global_mut::<Daemon>().picker_windows);
     cx.defer(move |cx| {
         for h in handles {
             let _ = h.update(cx, |_, window, _| window.remove_window());
@@ -154,7 +158,12 @@ pub fn finish(color: Option<Rgb>, cx: &mut App) {
     close_overlays(cx);
     let Some(color) = color else { return };
     let daemon = cx.global_mut::<Daemon>();
-    let format: Format = daemon.settings.picker.copy_format.parse().unwrap_or(Format::Hex);
+    let format: Format = daemon
+        .settings
+        .picker
+        .copy_format
+        .parse()
+        .unwrap_or(Format::Hex);
     let open_editor = daemon.settings.picker.open_editor;
     daemon.record_color(color);
     let text = format.format(color);
@@ -204,7 +213,9 @@ impl Loupe {
 fn loupe_image(capture: &Capture, level: usize, scale: f32) -> Arc<RenderImage> {
     let physical = (zoom::side(level) * scale).round().max(1.) as u32;
     let bgra = zoom::render(capture, physical);
-    let frame = image::RgbaImage::from_raw(physical, physical, bgra).map(image::Frame::new).expect("square buffer");
+    let frame = image::RgbaImage::from_raw(physical, physical, bgra)
+        .map(image::Frame::new)
+        .expect("square buffer");
     Arc::new(RenderImage::new(vec![frame]))
 }
 
@@ -339,7 +350,13 @@ impl PickerOverlay {
                 let from_side = loupe.side_now();
                 let image = loupe_image(&loupe.capture, level, self.scale);
                 let old_image = loupe.image.clone();
-                self.loupe = Some(Loupe { level, image, from_side, started: Instant::now(), ..loupe });
+                self.loupe = Some(Loupe {
+                    level,
+                    image,
+                    from_side,
+                    started: Instant::now(),
+                    ..loupe
+                });
                 Some(old_image)
             }
         };
@@ -364,17 +381,37 @@ impl PickerOverlay {
         let overlay = (!loupe.animating())
             .then_some(self.cursor)
             .flatten()
-            .and_then(|c| zoom::pointer_overlay(&loupe.capture, loupe.level, (c.x.as_f32() - left, c.y.as_f32() - top)))
+            .and_then(|c| {
+                zoom::pointer_overlay(
+                    &loupe.capture,
+                    loupe.level,
+                    (c.x.as_f32() - left, c.y.as_f32() - top),
+                )
+            })
             .map(|(outline, grid)| {
                 let at = |x: i32, y: i32| {
-                    div().absolute().left(px(LOUPE_CHROME + x as f32)).top(px(LOUPE_CHROME + y as f32))
+                    div()
+                        .absolute()
+                        .left(px(LOUPE_CHROME + x as f32))
+                        .top(px(LOUPE_CHROME + y as f32))
                 };
                 let line = |white: bool| {
-                    if white { gpui_kit::white() } else { gpui_kit::black() }
+                    if white {
+                        gpui_kit::white()
+                    } else {
+                        gpui_kit::black()
+                    }
                 };
                 grid.into_iter()
-                    .map(|g| at(g.x, g.y).size(px(1.)).bg(line(g.white).opacity(g.strength)))
-                    .chain([at(outline.x, outline.y).size(px(outline.side as f32)).border_1().border_color(line(outline.white))])
+                    .map(|g| {
+                        at(g.x, g.y)
+                            .size(px(1.))
+                            .bg(line(g.white).opacity(g.strength))
+                    })
+                    .chain([at(outline.x, outline.y)
+                        .size(px(outline.side as f32))
+                        .border_1()
+                        .border_color(line(outline.white))])
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
@@ -400,9 +437,21 @@ impl PickerOverlay {
 
     /// Color label: swatch, code and name. Follows the cursor (flipping
     /// near screen edges), or sits centered under the open magnifier.
-    fn color_box(&self, cursor: Point<Pixels>, window: &Window, p: &Palette, cx: &App) -> impl IntoElement {
+    fn color_box(
+        &self,
+        cursor: Point<Pixels>,
+        window: &Window,
+        p: &Palette,
+        cx: &App,
+    ) -> impl IntoElement {
         let color = self.color_at(cursor).unwrap_or(Rgb::new(0, 0, 0));
-        let format: Format = cx.global::<Daemon>().settings.picker.copy_format.parse().unwrap_or(Format::Hex);
+        let format: Format = cx
+            .global::<Daemon>()
+            .settings
+            .picker
+            .copy_format
+            .parse()
+            .unwrap_or(Format::Hex);
         let text = format.format(color);
         let name = crate::i18n::color_name(color);
 
@@ -421,7 +470,10 @@ impl PickerOverlay {
                 } else {
                     below
                 };
-                (x.clamp(EDGE, (area.width.as_f32() - box_w - EDGE).max(EDGE)), y)
+                (
+                    x.clamp(EDGE, (area.width.as_f32() - box_w - EDGE).max(EDGE)),
+                    y,
+                )
             }
             None => {
                 let mut x = cursor.x.as_f32() + BOX_OFFSET;
@@ -467,8 +519,20 @@ impl PickerOverlay {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(div().ts(15., 20.).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(text))
-                    .child(div().ts(13., 18.).text_color(p.muted).whitespace_nowrap().child(name)),
+                    .child(
+                        div()
+                            .ts(15., 20.)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .whitespace_nowrap()
+                            .child(text),
+                    )
+                    .child(
+                        div()
+                            .ts(13., 18.)
+                            .text_color(p.muted)
+                            .whitespace_nowrap()
+                            .child(name),
+                    ),
             )
     }
 }
@@ -476,7 +540,10 @@ impl PickerOverlay {
 impl Render for PickerOverlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = theme::of(window);
-        let loupe = self.loupe.as_ref().map(|l| self.loupe_view(l, window, p).into_any_element());
+        let loupe = self
+            .loupe
+            .as_ref()
+            .map(|l| self.loupe_view(l, window, p).into_any_element());
         let color_box = self.cursor.map(|c| self.color_box(c, window, p, cx));
         let image = img(self.image.clone())
             .absolute()
@@ -492,7 +559,10 @@ impl Render for PickerOverlay {
             .overflow_hidden()
             .on_mouse_move(cx.listener(Self::on_move))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_click))
-            .on_mouse_down(MouseButton::Right, cx.listener(|_, _, _, cx| finish(None, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|_, _, _, cx| finish(None, cx)),
+            )
             .on_scroll(cx.listener(Self::on_wheel))
             .child(image)
             .children(loupe)

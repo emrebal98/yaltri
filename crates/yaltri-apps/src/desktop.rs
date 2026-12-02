@@ -59,8 +59,14 @@ pub fn parse(text: &str, locale: Option<&str>) -> Option<DesktopEntry> {
     };
     let flag = |key: &str| raw.get(key).is_some_and(|v| v.eq_ignore_ascii_case("true"));
     let list = |v: Option<String>| -> Vec<String> {
-        v.map(|v| v.split(';').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect())
-            .unwrap_or_default()
+        v.map(|v| {
+            v.split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
     };
 
     Some(DesktopEntry {
@@ -79,7 +85,10 @@ pub fn parse(text: &str, locale: Option<&str>) -> Option<DesktopEntry> {
 }
 
 fn unescape(v: &str) -> String {
-    v.replace("\\s", " ").replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\")
+    v.replace("\\s", " ")
+        .replace("\\n", "\n")
+        .replace("\\t", "\t")
+        .replace("\\\\", "\\")
 }
 
 /// Splits an `Exec` value into program + args, dropping field codes
@@ -106,10 +115,16 @@ impl DesktopEntry {
     /// Whether this entry should appear in a launcher on `desktops`
     /// (`XDG_CURRENT_DESKTOP`, e.g. `["ubuntu", "GNOME"]`).
     pub fn is_visible(&self, desktops: &[String]) -> bool {
-        if self.no_display || self.hidden || self.kind.as_deref().is_some_and(|t| t != "Application") {
+        if self.no_display
+            || self.hidden
+            || self.kind.as_deref().is_some_and(|t| t != "Application")
+        {
             return false;
         }
-        let on = |list: &[String]| list.iter().any(|d| desktops.iter().any(|c| c.eq_ignore_ascii_case(d)));
+        let on = |list: &[String]| {
+            list.iter()
+                .any(|d| desktops.iter().any(|c| c.eq_ignore_ascii_case(d)))
+        };
         if !self.only_show_in.is_empty() && !on(&self.only_show_in) {
             return false;
         }
@@ -130,7 +145,12 @@ pub fn application_dirs() -> Vec<PathBuf> {
 
     let mut dirs: Vec<PathBuf> = Vec::new();
     dirs.extend(data_home);
-    dirs.extend(data_dirs.split(':').filter(|s| !s.is_empty()).map(PathBuf::from));
+    dirs.extend(
+        data_dirs
+            .split(':')
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from),
+    );
     // Flatpak/Snap export dirs, in case the session did not add them.
     if let Some(h) = &home {
         dirs.push(h.join(".local/share/flatpak/exports/share"));
@@ -139,7 +159,10 @@ pub fn application_dirs() -> Vec<PathBuf> {
     dirs.push("/var/lib/snapd/desktop".into());
 
     let mut seen = std::collections::HashSet::new();
-    dirs.into_iter().map(|d| d.join("applications")).filter(|d| seen.insert(d.clone())).collect()
+    dirs.into_iter()
+        .map(|d| d.join("applications"))
+        .filter(|d| seen.insert(d.clone()))
+        .collect()
 }
 
 /// Reads every visible application. Earlier directories shadow later ones
@@ -156,23 +179,32 @@ pub fn discover(dirs: &[PathBuf], locale: Option<&str>, desktops: &[String]) -> 
             if !seen.insert(id) {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
-            let Some(entry) = parse(&text, locale) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Some(entry) = parse(&text, locale) else {
+                continue;
+            };
             if !entry.is_visible(desktops) {
                 continue;
             }
-            let Some((program, args)) = entry.exec.as_deref().and_then(parse_exec) else { continue };
+            let Some((program, args)) = entry.exec.as_deref().and_then(parse_exec) else {
+                continue;
+            };
             let mut keywords = entry.keywords;
             keywords.extend(entry.generic_name);
-            let icon = entry
-                .icon
-                .as_deref()
-                .and_then(|name| crate::icons::find_theme_icon(name, &icon_bases, &crate::icons::THEMES));
+            let icon = entry.icon.as_deref().and_then(|name| {
+                crate::icons::find_theme_icon(name, &icon_bases, &crate::icons::THEMES)
+            });
             apps.push(App {
                 name: entry.name,
                 keywords,
                 location: path.display().to_string(),
-                action: ItemAction::Run { program, args, terminal: entry.terminal },
+                action: ItemAction::Run {
+                    program,
+                    args,
+                    terminal: entry.terminal,
+                },
                 icon,
                 icon_from: None,
                 launcher: None,
@@ -183,13 +215,19 @@ pub fn discover(dirs: &[PathBuf], locale: Option<&str>, desktops: &[String]) -> 
 }
 
 fn collect_desktop_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in read.flatten() {
         let path = e.path();
         if path.is_dir() {
             collect_desktop_files(base, &path, out);
         } else if path.extension().is_some_and(|x| x == "desktop") {
-            let id = path.strip_prefix(base).unwrap_or(&path).to_string_lossy().replace(['/', '\\'], "-");
+            let id = path
+                .strip_prefix(base)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace(['/', '\\'], "-");
             out.push((id, path));
         }
     }
@@ -242,12 +280,21 @@ Exec=firefox --new-window %u
 
     #[test]
     fn exec_field_codes_are_removed() {
-        assert_eq!(parse_exec("firefox %u").unwrap(), ("firefox".into(), vec![]));
+        assert_eq!(
+            parse_exec("firefox %u").unwrap(),
+            ("firefox".into(), vec![])
+        );
         assert_eq!(
             parse_exec("env FOO=1 \"/opt/My App/run\" --x %F").unwrap(),
-            ("env".into(), vec!["FOO=1".into(), "/opt/My App/run".into(), "--x".into()])
+            (
+                "env".into(),
+                vec!["FOO=1".into(), "/opt/My App/run".into(), "--x".into()]
+            )
         );
-        assert_eq!(parse_exec("printf 100%%").unwrap(), ("printf".into(), vec!["100%".into()]));
+        assert_eq!(
+            parse_exec("printf 100%%").unwrap(),
+            ("printf".into(), vec!["100%".into()])
+        );
     }
 
     #[test]
@@ -272,10 +319,22 @@ Exec=firefox --new-window %u
         let (user, system) = (base.join("user"), base.join("system"));
         std::fs::create_dir_all(&user).unwrap();
         std::fs::create_dir_all(system.join("sub")).unwrap();
-        std::fs::write(user.join("firefox.desktop"), FIREFOX.replace("Name=Firefox Web Browser", "Name=My Firefox")).unwrap();
+        std::fs::write(
+            user.join("firefox.desktop"),
+            FIREFOX.replace("Name=Firefox Web Browser", "Name=My Firefox"),
+        )
+        .unwrap();
         std::fs::write(system.join("firefox.desktop"), FIREFOX).unwrap();
-        std::fs::write(system.join("sub/tool.desktop"), "[Desktop Entry]\nType=Application\nName=Tool\nExec=tool\n").unwrap();
-        std::fs::write(system.join("hidden.desktop"), "[Desktop Entry]\nType=Application\nName=H\nExec=h\nNoDisplay=true\n").unwrap();
+        std::fs::write(
+            system.join("sub/tool.desktop"),
+            "[Desktop Entry]\nType=Application\nName=Tool\nExec=tool\n",
+        )
+        .unwrap();
+        std::fs::write(
+            system.join("hidden.desktop"),
+            "[Desktop Entry]\nType=Application\nName=H\nExec=h\nNoDisplay=true\n",
+        )
+        .unwrap();
 
         let apps = discover(&[user, system], None, &[]);
         let names: Vec<&str> = apps.iter().map(|a| a.name.as_str()).collect();

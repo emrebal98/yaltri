@@ -31,7 +31,9 @@ struct OnDisk {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl History {
@@ -40,7 +42,9 @@ impl History {
             return Self::default();
         };
         match toml::from_str::<OnDisk>(&text) {
-            Ok(disk) => Self { entries: disk.entries.into_iter().collect() },
+            Ok(disk) => Self {
+                entries: disk.entries.into_iter().collect(),
+            },
             Err(e) => {
                 tracing::warn!(%e, "history file unreadable, starting fresh");
                 Self::default()
@@ -52,7 +56,8 @@ impl History {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let mut entries: Vec<(String, Usage)> = self.entries.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        let mut entries: Vec<(String, Usage)> =
+            self.entries.iter().map(|(k, v)| (k.clone(), *v)).collect();
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         let text = toml::to_string(&OnDisk { entries }).context("serializing history")?;
         let tmp = path.with_extension("toml.tmp");
@@ -98,7 +103,11 @@ impl History {
     }
 
     fn prune(&mut self, at: u64) {
-        let mut ranked: Vec<(String, u32)> = self.entries.keys().map(|k| (k.clone(), self.boost_at(k, at))).collect();
+        let mut ranked: Vec<(String, u32)> = self
+            .entries
+            .keys()
+            .map(|k| (k.clone(), self.boost_at(k, at)))
+            .collect();
         ranked.sort_by(|a, b| b.1.cmp(&a.1));
         for (key, _) in ranked.into_iter().skip(MAX_ENTRIES) {
             self.entries.remove(&key);

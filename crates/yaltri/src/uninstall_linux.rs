@@ -44,7 +44,13 @@ pub fn uninstall(purge: bool) -> Result<()> {
         // A running program may delete its own file on Linux.
         std::fs::remove_file(&exe).with_context(|| format!("removing {}", exe.display()))?;
     } else {
-        println!("{}", tf("uninstall.binary_kept", &[("path", &exe.display().to_string())]));
+        println!(
+            "{}",
+            tf(
+                "uninstall.binary_kept",
+                &[("path", &exe.display().to_string())]
+            )
+        );
     }
     println!("{}", t("uninstall.done"));
     Ok(())
@@ -83,7 +89,10 @@ fn ask(question: &str) -> bool {
 }
 
 fn is_yes(answer: &str) -> bool {
-    matches!(answer.trim().to_lowercase().as_str(), "y" | "yes" | "e" | "evet")
+    matches!(
+        answer.trim().to_lowercase().as_str(),
+        "y" | "yes" | "e" | "evet"
+    )
 }
 
 #[cfg(test)]
@@ -93,10 +102,19 @@ mod tests {
     #[test]
     fn only_the_installer_copy_is_removed() {
         let bin = Path::new("/home/a/.local/bin");
-        assert!(installed_by_script(Path::new("/home/a/.local/bin/yaltri"), bin));
+        assert!(installed_by_script(
+            Path::new("/home/a/.local/bin/yaltri"),
+            bin
+        ));
         assert!(!installed_by_script(Path::new("/usr/bin/yaltri"), bin));
-        assert!(!installed_by_script(Path::new("/home/a/src/yaltri/target/release/yaltri"), bin));
-        assert!(!installed_by_script(Path::new("/home/a/.local/bin/other"), bin));
+        assert!(!installed_by_script(
+            Path::new("/home/a/src/yaltri/target/release/yaltri"),
+            bin
+        ));
+        assert!(!installed_by_script(
+            Path::new("/home/a/.local/bin/other"),
+            bin
+        ));
     }
 
     #[test]

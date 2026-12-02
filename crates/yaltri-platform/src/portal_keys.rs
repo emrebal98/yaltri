@@ -77,7 +77,9 @@ async fn run(commands: CommandSender, mut requests: mpsc::UnboundedReceiver<Vec<
     let portal = match GlobalShortcuts::new().await {
         Ok(p) => p,
         Err(e) => {
-            tracing::info!("no global shortcuts portal ({e}); bind `yaltri toggle <tool>` in the desktop settings");
+            tracing::info!(
+                "no global shortcuts portal ({e}); bind `yaltri toggle <tool>` in the desktop settings"
+            );
             return;
         }
     };
@@ -129,16 +131,31 @@ async fn bind(
     portal: &GlobalShortcuts,
     bindings: &[PortalBinding],
 ) -> ashpd::Result<ashpd::desktop::Session<GlobalShortcuts>> {
-    let session = portal.create_session(CreateSessionOptions::default()).await?;
-    let triggers: Vec<Option<String>> = bindings.iter().map(|b| trigger_from_spec(&b.spec)).collect();
+    let session = portal
+        .create_session(CreateSessionOptions::default())
+        .await?;
+    let triggers: Vec<Option<String>> = bindings
+        .iter()
+        .map(|b| trigger_from_spec(&b.spec))
+        .collect();
     let shortcuts: Vec<NewShortcut> = bindings
         .iter()
         .zip(&triggers)
-        .map(|(b, trigger)| NewShortcut::new(b.id.clone(), b.description.clone()).preferred_trigger(trigger.as_deref()))
+        .map(|(b, trigger)| {
+            NewShortcut::new(b.id.clone(), b.description.clone())
+                .preferred_trigger(trigger.as_deref())
+        })
         .collect();
-    let response = portal.bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
+    let response = portal
+        .bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default())
+        .await?
+        .response()?;
     for shortcut in response.shortcuts() {
-        tracing::info!(id = shortcut.id(), keys = shortcut.trigger_description(), "global shortcut bound by the desktop");
+        tracing::info!(
+            id = shortcut.id(),
+            keys = shortcut.trigger_description(),
+            "global shortcut bound by the desktop"
+        );
     }
     Ok(session)
 }
@@ -177,18 +194,36 @@ mod tests {
 
     #[test]
     fn converts_specs_to_portal_triggers() {
-        assert_eq!(trigger_from_spec("Super+Shift+F").as_deref(), Some("LOGO+SHIFT+f"));
-        assert_eq!(trigger_from_spec("Ctrl+Alt+Space").as_deref(), Some("CTRL+ALT+space"));
-        assert_eq!(trigger_from_spec("Win+PageUp").as_deref(), Some("LOGO+Page_Up"));
+        assert_eq!(
+            trigger_from_spec("Super+Shift+F").as_deref(),
+            Some("LOGO+SHIFT+f")
+        );
+        assert_eq!(
+            trigger_from_spec("Ctrl+Alt+Space").as_deref(),
+            Some("CTRL+ALT+space")
+        );
+        assert_eq!(
+            trigger_from_spec("Win+PageUp").as_deref(),
+            Some("LOGO+Page_Up")
+        );
         assert_eq!(trigger_from_spec("F12").as_deref(), Some("F12"));
-        assert_eq!(trigger_from_spec("Super+Shift+/").as_deref(), Some("LOGO+SHIFT+slash"));
+        assert_eq!(
+            trigger_from_spec("Super+Shift+/").as_deref(),
+            Some("LOGO+SHIFT+slash")
+        );
         assert_eq!(trigger_from_spec(""), None);
         assert_eq!(trigger_from_spec("Super+Nonsense"), None);
     }
 
     #[test]
     fn converts_media_capture_specs_to_triggers() {
-        assert_eq!(trigger_from_spec("MediaPlayPause").as_deref(), Some("XF86AudioPlay"));
-        assert_eq!(trigger_from_spec("MediaNext").as_deref(), Some("XF86AudioNext"));
+        assert_eq!(
+            trigger_from_spec("MediaPlayPause").as_deref(),
+            Some("XF86AudioPlay")
+        );
+        assert_eq!(
+            trigger_from_spec("MediaNext").as_deref(),
+            Some("XF86AudioNext")
+        );
     }
 }
