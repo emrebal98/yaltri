@@ -7,10 +7,44 @@ use std::str::FromStr;
 
 use crate::ToolId;
 
+/// A media transport action routed to the chosen player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaAction {
+    PlayPause,
+    Next,
+    Previous,
+}
+
+impl MediaAction {
+    /// Wire / CLI name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MediaAction::PlayPause => "play-pause",
+            MediaAction::Next => "next",
+            MediaAction::Previous => "previous",
+        }
+    }
+}
+
+impl FromStr for MediaAction {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "play-pause" | "playpause" | "toggle" => Ok(MediaAction::PlayPause),
+            "next" => Ok(MediaAction::Next),
+            "previous" | "prev" => Ok(MediaAction::Previous),
+            other => Err(format!("unknown media action: {other}")),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Show the tool if hidden, hide it if shown.
     Toggle(ToolId),
+    /// Send a transport action to the chosen media player.
+    Media(MediaAction),
     /// Open (or focus) the settings window.
     Settings,
     /// Exit the daemon.
@@ -23,6 +57,7 @@ impl fmt::Display for Command {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Command::Toggle(tool) => write!(f, "toggle {tool}"),
+            Command::Media(action) => write!(f, "media {}", action.as_str()),
             Command::Settings => f.write_str("settings"),
             Command::Quit => f.write_str("quit"),
             Command::Update => f.write_str("update"),
@@ -41,6 +76,10 @@ impl FromStr for Command {
             "toggle" => {
                 let tool = parts.next().ok_or("toggle needs a tool name")?;
                 Command::Toggle(tool.parse()?)
+            }
+            "media" => {
+                let action = parts.next().ok_or("media needs an action")?;
+                Command::Media(action.parse()?)
             }
             "settings" => Command::Settings,
             "quit" => Command::Quit,
@@ -90,6 +129,21 @@ mod tests {
         ] {
             assert_eq!(cmd.to_string().parse::<Command>().unwrap(), cmd);
         }
+    }
+
+    #[test]
+    fn parses_and_displays_media() {
+        for action in [MediaAction::PlayPause, MediaAction::Next, MediaAction::Previous] {
+            let cmd = Command::Media(action);
+            assert_eq!(cmd.to_string().parse::<Command>().unwrap(), cmd);
+        }
+        assert_eq!(
+            "media play-pause".parse::<Command>().unwrap(),
+            Command::Media(MediaAction::PlayPause)
+        );
+        assert_eq!(Command::Media(MediaAction::Next).to_string(), "media next");
+        assert!("media bogus".parse::<Command>().is_err());
+        assert!("media".parse::<Command>().is_err());
     }
 
     #[test]

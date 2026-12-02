@@ -8,8 +8,8 @@ pub mod search;
 pub mod settings;
 pub mod tool;
 
-pub use command::Command;
+pub use command::{Command, MediaAction};
 pub use history::History;
 pub use search::{ItemAction, ItemKind, Scope, SearchItem, SearchProvider};
-pub use settings::Settings;
+pub use settings::{MediaSettings, MediaTarget, Settings};
 pub use tool::ToolId;
