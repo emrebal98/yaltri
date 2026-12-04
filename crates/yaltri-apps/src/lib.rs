@@ -54,27 +54,41 @@ pub struct App {
     pub launcher: Option<Launcher>,
 }
 
-/// Every app and enabled-launcher game currently installed, de-duplicated by
-/// name (a Start Menu shortcut wins over the same game from a launcher).
+/// Every app and enabled-launcher game currently installed. A game whose
+/// name an app already has is left out (a Start Menu shortcut wins over the
+/// same game from a launcher).
 pub fn discover(games: &GamesSettings) -> Vec<App> {
+    // Windows lists one app as both a Start Menu shortcut and a store app,
+    // so its apps are de-duplicated by name.
     #[cfg(windows)]
     let apps = {
         let mut apps = windows::start_menu_apps();
         apps.extend(windows::store_apps());
-        apps
+        dedupe(apps)
     };
+    // `.desktop` files are already de-duplicated by file id, so two with one
+    // name are different apps (a native client and its web app): keep both.
     #[cfg(not(windows))]
-    let mut apps = desktop::discover(
+    let apps = desktop::discover(
         &desktop::application_dirs(),
         desktop::current_locale().as_deref(),
         &desktop::current_desktops(),
     );
-    #[cfg(windows)]
-    let mut apps = apps;
-    apps.extend(games::discover(games));
+    let mut apps = with_games(apps, games::discover(games));
     // Games listed with the apps (Xbox) follow their launcher's switch too.
     apps.retain(|a| a.launcher.is_none_or(|l| l.enabled_in(games)));
-    dedupe(apps)
+    apps
+}
+
+/// Appends the games whose name no app (or earlier game) has.
+fn with_games(mut apps: Vec<App>, games: Vec<App>) -> Vec<App> {
+    let mut seen: HashSet<String> = apps.iter().map(|a| a.name.to_lowercase()).collect();
+    apps.extend(
+        games
+            .into_iter()
+            .filter(|g| seen.insert(g.name.to_lowercase())),
+    );
+    apps
 }
 
 /// Fills `icon` for apps that do not have one yet.
@@ -95,6 +109,7 @@ fn attach_icons(apps: &mut [App], icon_cache: &std::path::Path) {
     }
 }
 
+#[cfg(windows)]
 fn dedupe(apps: Vec<App>) -> Vec<App> {
     let mut seen = HashSet::new();
     apps.into_iter()
@@ -435,8 +450,29 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn dedupes_by_name() {
         let apps = dedupe(vec![app("Code", &[]), app("code", &[]), app("Other", &[])]);
         assert_eq!(apps.len(), 2);
+    }
+
+    #[test]
+    fn apps_sharing_a_name_are_all_kept() {
+        // A native client and its web app, both called "YouTube Music".
+        let mut native = app("YouTube Music", &[]);
+        native.action = ItemAction::OpenUrl("native".into());
+        let pwa = app("YouTube Music", &[]);
+        let apps = with_games(vec![pwa, native], vec![]);
+        assert_eq!(apps.len(), 2);
+    }
+
+    #[test]
+    fn a_game_an_app_already_lists_is_left_out() {
+        let apps = with_games(
+            vec![app("Celeste", &[])],
+            vec![app("celeste", &[]), app("Hades", &[]), app("Hades", &[])],
+        );
+        let names: Vec<_> = apps.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Celeste", "Hades"]);
     }
 }
