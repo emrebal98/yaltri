@@ -15,33 +15,10 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Türkçe</b></p>
 
+<p align="center"><a href="#kurulum">Kurulum</a> · <a href="#araçlar">Araçlar</a> · <a href="#güncellemeler">Güncellemeler</a> · <a href="#ayarlar-ve-dosyalar">Ayarlar ve dosyalar</a></p>
+
 Windows ve Linux'ta (Ubuntu, Arch) aynı görünür. Tek küçük bir programdır, yönetici izni istemez; internete yalnızca güncelleme denetlerken bağlanır.
 *Yaltrı-* Göktürkçede "parıldamak" demek.
-
----
-
-## Araçlar
-
-### 🔎 Arama · `Super+Shift+F`
-
-Uygulamalar, dosyalar ve oyunlar tek kutuda; içinde hesap makinesi de var: `2^10`, `5 km to mi`, `=pi`.
-Yazdıkça sonuçlar gelir; `Enter` sonucu açar ya da cevabı kopyalar.
-
-<p align="center"><img src="docs/media/launcher.gif" width="680" alt="Yaltri arama kutusu: 2^10 sonucu 1024, /a note ise Notepad, Sticky Notes ve OneNote'u listeler"></p>
-
-### 🎨 Renk seçici · `Super+Shift+C`
-
-Ekranın herhangi bir yerinden renk al, tam pikseli tutturmak için fare tekerleğiyle yakınlaş,
-HEX, RGB, HSL, OKLCH ya da beş başka formatta kopyala.
-
-<p align="center"><img src="docs/media/color-picker.gif" width="720" alt="Renk seçme: kod ve ad imleci izler, fare tekerleği bir köşede büyüteci açar, tıklayınca editör dokuz formatı ve geçmişi gösterir"></p>
-
-### 🔋 Pil durumu
-
-Kablosuz fare ve kulaklığının şarjı sistem tepsisinde. Tıklayınca kulaklıklar tek tek görünür.
-**Ayarlar**'dan açana kadar kapalıdır.
-
-Her araç **Ayarlar**'dan kapatılabilir.
 
 ---
 
@@ -69,17 +46,25 @@ GNOME'da tepsi ikonu için AppIndicator eklentisi gerekir (Ubuntu'da hazır geli
 
 ---
 
-## Kullanım
+## Araçlar
 
-| Kısayol | Ne yapar |
-|---|---|
-| `Super+Shift+F` | Arama kutusunu açar |
-| `Super+Shift+C` | Renk seçiciyi açar |
+| | Araç | Kısayol | |
+|---|---|---|---|
+| 🔎 | **[Arama](#-arama)** | `Super+Shift+F` | Uygulamalar, dosyalar ve oyunlar tek kutuda; içinde hesap makinesi |
+| 🎨 | **[Renk seçici](#-renk-seçici)** | `Super+Shift+C` | Ekranın herhangi bir yerinden renk al, 9 formatta kopyala |
+| 🔋 | **[Pil durumu](#-pil-durumu)** | | Kablosuz fare ve kulaklığının şarjı tepside |
+| 🎵 | **[Medya](#-medya)** | sen seçersin | Medya tuşları son çalana değil, seçtiğin oynatıcıya gider |
 
-Kısayolları **Ayarlar** penceresinden değiştirebilirsin (tepsi ikonuna sağ tık → Ayarlar).
+Arama ve renk seçici baştan açıktır; pil durumu ve medya **Ayarlar**'dan açana kadar kapalıdır.
+Her araç oradan kapatılabilir, her kısayol değiştirilebilir (tepsi ikonuna sağ tık → Ayarlar).
 Yaltri ilk açılıştan itibaren sistemle birlikte başlar; **Ayarlar → Genel → Sistem açılışında başlat**'tan kapatabilirsin.
 
-### Arama
+### 🔎 Arama
+
+Uygulamalar, dosyalar ve oyunlar tek kutuda; içinde hesap makinesi de var: `2^10`, `5 km to mi`, `=pi`.
+Yazdıkça sonuçlar gelir; `Enter` sonucu açar ya da cevabı kopyalar.
+
+<p align="center"><img src="docs/media/launcher.gif" width="680" alt="Yaltri arama kutusu: 2^10 sonucu 1024, /a note ise Notepad, Sticky Notes ve OneNote'u listeler"></p>
 
 | Tuş | |
 |---|---|
@@ -102,7 +87,13 @@ Yazarken filtrelemek için başa kısaltma ve boşluk yaz: `/u ` uygulama, `/d `
   Linux'ta Steam, Heroic ve Lutris. Oyunlar kendi launcher'ları üzerinden açılır.
 - **Hesap:** Matematik, birim çevirme ve sabitler. Sık kullandıkların listede üste çıkar.
 
-### Renk seçici
+### 🎨 Renk seçici
+
+Ekranın herhangi bir yerinden renk al, tam pikseli tutturmak için fare tekerleğiyle yakınlaş,
+HEX, RGB, HSL, OKLCH ya da beş başka formatta kopyala.
+
+<p align="center"><img src="docs/media/color-picker.gif" width="720" alt="Renk seçme: kod ve ad imleci izler, fare tekerleği bir köşede büyüteci açar, tıklayınca editör dokuz formatı ve geçmişi gösterir"></p>
+
 
 - İmlecin yanında rengin kodu ve adı görünür.
 - **Fare tekerleği** ile büyüteci aç, yakınlaştır, uzaklaştır.
@@ -111,7 +102,9 @@ Yazarken filtrelemek için başa kısaltma ve boşluk yaz: `/u ` uygulama, `/d `
   HEX, RGB, HSL, HSV, OKLCH, CMYK, HWB, Decimal, Float.
   Seçimde kopyalanacak format **Ayarlar → Renk seçici**'den belirlenir.
 
-### Pil durumu
+### 🔋 Pil durumu
+
+Kablosuz fare ve kulaklığının şarjı sistem tepsisinde. **Ayarlar**'dan açana kadar kapalıdır.
 
 - Açık olan her cihazın kendi tepsi simgesi olur, üstünde şarj yüzdesi yazar ve dakikada bir yenilenir.
   Şarj olurken sayı yeşil, %20 ve altında kırmızıdır. Simgeye tıklayınca tüm cihazlar görünür;
@@ -129,7 +122,24 @@ Yazarken filtrelemek için başa kısaltma ve boşluk yaz: `/u ` uygulama, `/d `
 - Windows 11 yeni tepsi simgelerini ^ okunun altına koyar; görünür kalmaları için saatin yanına sürükle.
 - Linux'ta alıcıları okumak için udev kuralı gerekir; **Ayarlar › Pil durumu** bunu ekleyen komutu kopyalar.
 
-### Komut satırı
+### 🎵 Medya
+
+Bir tarayıcı sekmesi, bir müzik uygulaması ve bir video aynı anda açıkken oynat-duraklat tuşu en son çalana gider.
+Yaltri oynat-duraklat, sonraki ve önceki komutlarını bunun yerine senin seçtiğin oynatıcıya gönderir.
+**Ayarlar → Medya**'dan açana kadar kapalıdır.
+
+- **Oynatıcılar:** şu an çalışan oynatıcılardan ekle ve sırala; listede çalışan ilk oynatıcı kontrol edilir.
+  **Çalan oynatıcıyı öne al** açıkken Yaltri bunun yerine listedeki hangisi çalıyorsa onu kontrol eder;
+  birkaç müzik uygulaması arasında gidip geliyorsan işe yarar.
+- **Kısayollar:** oynat-duraklat, sonraki ve önceki için kendi tuşlarını ata; başta hiçbiri atanmamıştır.
+- **Medya tuşları:** ya da klavyenin kendi oynat-duraklat, sonraki ve önceki tuşlarını Yaltri'ye bırak.
+  Tuşlar yalnızca listedeki bir oynatıcı çalışırken iş görür; GNOME'da Yaltri bu seçeneği kapattığında ya da
+  kapandığında tuşları geri verir, diğer Wayland masaüstleri izin isteyebilir.
+- Sistemin medya kontrollerinde görünen oynatıcılarla çalışır: Linux'ta MPRIS, Windows'ta ses düzeyinin yanındaki medya kontrolleri.
+
+---
+
+## Komut satırı
 
 ```sh
 yaltri                    # arka planda başlat
@@ -137,13 +147,14 @@ yaltri --foreground       # terminalde kal, loglar burada
 yaltri toggle launcher    # arama kutusunu aç / kapat
 yaltri toggle picker      # renk seçiciyi aç
 yaltri toggle battery     # pil durumunu göster
+yaltri media play-pause   # ayrıca: next, previous
 yaltri settings           # ayarları aç
 yaltri quit               # kapat
 yaltri update             # inen güncellemeyi kur (yoksa denetle)
 yaltri uninstall          # kaldır (--purge: ayarlar ve geçmiş de)
 ```
 
-### Linux'ta kısayollar
+## Linux'ta kısayollar
 
 - **GNOME (X11 ve Wayland):** Yaltri kısayollarını GNOME'un özel kısayollarına kendisi ekler ve Ayarlar'la
   senkron tutar. GNOME aynı tuşları zaten kullanıyorsa (örneğin `Super+Space` klavye dilini değiştirir),
