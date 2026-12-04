@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/emrebal98/yaltri/compare/v0.7.0...v0.7.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **apps:** keep linux apps that share a name ([#74](https://github.com/emrebal98/yaltri/issues/74)) ([2fa258d](https://github.com/emrebal98/yaltri/commit/2fa258da701956b05b707b83f8b9b791f218b3ae))
+
 ## [0.7.0](https://github.com/emrebal98/yaltri/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
