@@ -15,33 +15,10 @@
 
 <p align="center"><b>English</b> · <a href="README.tr.md">Türkçe</a></p>
 
+<p align="center"><a href="#installation">Installation</a> · <a href="#tools">Tools</a> · <a href="#updates">Updates</a> · <a href="#settings-and-files">Settings and files</a></p>
+
 Looks the same on Windows and Linux (Ubuntu, Arch). A single small program, no admin rights; it goes online only when you check for updates.
 *Yaltrı-* is Old Turkic for "to shine".
-
----
-
-## Tools
-
-### 🔎 Search · `Super+Shift+F`
-
-Apps, files and games in one box, with a calculator built in: `2^10`, `5 km to mi`, `=pi`.
-Results appear as you type; `Enter` opens the result or copies the answer.
-
-<p align="center"><img src="docs/media/launcher.gif" width="680" alt="The Yaltri search box: 2^10 gives 1024, and /a note lists Notepad, Sticky Notes and OneNote"></p>
-
-### 🎨 Color picker · `Super+Shift+C`
-
-Grab a color from anywhere on screen, zoom in with the mouse wheel to hit the exact pixel,
-and copy it as HEX, RGB, HSL, OKLCH or five other formats.
-
-<p align="center"><img src="docs/media/color-picker.gif" width="720" alt="Picking colors: the code and name follow the cursor, the mouse wheel opens a magnifier on a tile corner, and a click opens the editor with nine formats and the history"></p>
-
-### 🔋 Battery
-
-Your wireless mouse and earbuds' charge in the system tray. Click it to see each earbud.
-Off until you switch it on in **Settings**.
-
-Each tool can be switched off in **Settings**.
 
 ---
 
@@ -69,17 +46,25 @@ On GNOME the tray icon needs the AppIndicator extension (preinstalled on Ubuntu)
 
 ---
 
-## Usage
+## Tools
 
-| Shortcut | Action |
-|---|---|
-| `Super+Shift+F` | Open search |
-| `Super+Shift+C` | Open the color picker |
+| | Tool | Shortcut | |
+|---|---|---|---|
+| 🔎 | **[Search](#-search)** | `Super+Shift+F` | Apps, files and games in one box, with a calculator |
+| 🎨 | **[Color picker](#-color-picker)** | `Super+Shift+C` | Grab a color from anywhere on screen, copy it in 9 formats |
+| 🔋 | **[Battery](#-battery)** | | Your wireless mouse and earbuds' charge in the tray |
+| 🎵 | **[Media](#-media)** | your choice | Media keys control the player you choose, not whatever played last |
 
-Change shortcuts in the **Settings** window (right-click the tray icon → Settings).
+Search and the color picker are on from the start; battery and media wait until you switch them on in **Settings**.
+Every tool can be switched off there, and every shortcut changed (right-click the tray icon → Settings).
 Yaltri starts with your system from the first launch on; turn this off under **Settings → General → Start with system**.
 
-### Search
+### 🔎 Search
+
+Apps, files and games in one box, with a calculator built in: `2^10`, `5 km to mi`, `=pi`.
+Results appear as you type; `Enter` opens the result or copies the answer.
+
+<p align="center"><img src="docs/media/launcher.gif" width="680" alt="The Yaltri search box: 2^10 gives 1024, and /a note lists Notepad, Sticky Notes and OneNote"></p>
 
 | Key | |
 |---|---|
@@ -103,7 +88,13 @@ for example all your games.
   Steam, Heroic and Lutris on Linux. Games start through their own launcher.
 - **Math:** Arithmetic, unit conversion and constants. Things you open often move to the top.
 
-### Color picker
+### 🎨 Color picker
+
+Grab a color from anywhere on screen, zoom in with the mouse wheel to hit the exact pixel,
+and copy it as HEX, RGB, HSL, OKLCH or five other formats.
+
+<p align="center"><img src="docs/media/color-picker.gif" width="720" alt="Picking colors: the code and name follow the cursor, the mouse wheel opens a magnifier on a tile corner, and a click opens the editor with nine formats and the history"></p>
+
 
 - The color's code and name follow the cursor.
 - **Mouse wheel** opens the magnifier and zooms in and out.
@@ -112,7 +103,9 @@ for example all your games.
   HEX, RGB, HSL, HSV, OKLCH, CMYK, HWB, Decimal, Float.
   The format a pick copies is set in **Settings → Color picker**.
 
-### Battery
+### 🔋 Battery
+
+Your wireless mouse and earbuds' charge in the system tray. Off until you switch it on in **Settings**.
 
 - Each device that is on gets its own tray icon with its level, refreshed every minute. The number turns
   green while charging and red at 20% or below. Clicking an icon shows every device; earbuds show each
@@ -130,7 +123,23 @@ for example all your games.
 - Windows 11 puts new tray icons under the ^ arrow; drag them next to the clock to keep them in view.
 - Linux needs a udev rule to read the dongles; **Settings › Battery** copies the command that adds it.
 
-### Command line
+### 🎵 Media
+
+With a browser tab, a music app and a video all open, the play/pause key goes to whatever played last.
+Yaltri sends play/pause, next and previous to the player you choose instead. Off until you switch it on in **Settings → Media**.
+
+- **Players:** add them from the players running now and order them; the first one that is running is controlled.
+  With **Follow the playing player** on, Yaltri controls whichever listed player is playing instead, which helps
+  when you switch between several music apps.
+- **Shortcuts:** set your own keys for play/pause, next and previous; none are set to begin with.
+- **Media keys:** or let Yaltri take the keyboard's own play/pause, next and previous keys. They act only while
+  a listed player is running; on GNOME Yaltri gives them back when you turn this off or quit, and other Wayland
+  desktops may ask you to allow it.
+- Works with players that show up in the system's media controls: MPRIS on Linux, the media controls next to the volume on Windows.
+
+---
+
+## Command line
 
 ```sh
 yaltri                    # start in the background
@@ -138,13 +147,14 @@ yaltri --foreground       # stay in the terminal, with logs
 yaltri toggle launcher    # open / close search
 yaltri toggle picker      # open the color picker
 yaltri toggle battery     # show the battery levels
+yaltri media play-pause   # also: next, previous
 yaltri settings           # open settings
 yaltri quit               # quit
 yaltri update             # install a downloaded update (or check for one)
 yaltri uninstall          # uninstall (--purge: settings and history too)
 ```
 
-### Shortcuts on Linux
+## Shortcuts on Linux
 
 - **GNOME (X11 and Wayland):** Yaltri adds its shortcuts to GNOME's custom shortcuts by itself and keeps
   them in sync with Settings. If GNOME already uses the same keys (for example `Super+Space` switches the
