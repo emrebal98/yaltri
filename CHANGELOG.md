@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/emrebal98/yaltri/compare/v0.7.1...v0.7.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **media:** show app names instead of raw ids on windows ([#84](https://github.com/emrebal98/yaltri/issues/84)) ([3e3e07d](https://github.com/emrebal98/yaltri/commit/3e3e07dcc134bb1c7e0e4dd47a290b5da11b2c34))
+
 ## [0.7.1](https://github.com/emrebal98/yaltri/compare/v0.7.0...v0.7.1) (2026-12-04)
 
 
