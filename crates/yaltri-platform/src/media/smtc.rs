@@ -40,7 +40,7 @@ fn collect() -> anyhow::Result<Vec<PlayerInfo>> {
         let playing = info.PlaybackStatus()? == PlaybackStatus::Playing;
         let controls = info.Controls()?;
         out.push(PlayerInfo {
-            label: id.clone(),
+            label: display_name(&id).unwrap_or_else(|| id.clone()),
             id,
             playing,
             can_next: controls.IsNextEnabled()?,
@@ -48,6 +48,27 @@ fn collect() -> anyhow::Result<Vec<PlayerInfo>> {
         });
     }
     Ok(out)
+}
+
+/// The name the Start menu shows for an AUMID (e.g. "YouTube Music" for
+/// `Chrome._crx_…`), via its `shell:AppsFolder` entry.
+fn display_name(aumid: &str) -> Option<String> {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree};
+    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
+    use windows::core::HSTRING;
+
+    // SAFETY: COM init is idempotent per thread (a mode mismatch still leaves
+    // COM usable); the returned PWSTR is copied and then freed.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let item: IShellItem =
+            SHCreateItemFromParsingName(&HSTRING::from(format!("shell:AppsFolder\\{aumid}")), None)
+                .ok()?;
+        let raw = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let name = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0 as _));
+        name.filter(|n| !n.is_empty() && n != aumid)
+    }
 }
 
 impl MediaBackend for SmtcBackend {
