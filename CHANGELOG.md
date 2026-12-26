@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0](https://github.com/emrebal98/yaltri/compare/v0.7.2...v0.8.0) (2026-12-26)
+
+
+### Features
+
+* **notes:** show what's new in the app ([#94](https://github.com/emrebal98/yaltri/issues/94)) ([bbbb536](https://github.com/emrebal98/yaltri/commit/bbbb53639a4c35d4c82f705d35981f5654908788))
+
+
+### Bug Fixes
+
+* **update:** say the update installs from the button, not on restart ([#90](https://github.com/emrebal98/yaltri/issues/90)) ([6261e1e](https://github.com/emrebal98/yaltri/commit/6261e1ebc2b29ee1b927699ed9d684dab414cdcd))
+
 ## [0.7.2](https://github.com/emrebal98/yaltri/compare/v0.7.1...v0.7.2) (2026-12-06)
 
 
