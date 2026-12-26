@@ -190,7 +190,7 @@ Yaltri'nin kurduğu her şeyi siler ve ayarların ile geçmişin de silinsin mi 
 ## Geliştirme
 
 Katkıya açığız: hata bildirimi ve öneriler için [issue](https://github.com/emrebal98/yaltri/issues) açabilirsin.
-Ortam kurulumu, sık kullanılan komutlar, proje yapısı, commit kuralları ve sürüm yayınlama [CONTRIBUTING.tr.md](CONTRIBUTING.tr.md) dosyasında.
+Ortam kurulumu, sık kullanılan komutlar, proje yapısı, commit kuralları ve sürüm yayınlama [CONTRIBUTING.md](CONTRIBUTING.md) dosyasında (İngilizce).
 
 ---
 
