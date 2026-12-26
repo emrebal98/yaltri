@@ -257,7 +257,7 @@ fn sha256_hex(file: &Path) -> Result<String> {
 }
 
 /// Numeric dotted comparison; pre-release suffixes are ignored.
-fn is_newer(candidate: &str, current: &str) -> bool {
+pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
     let parts = |v: &str| -> Vec<u64> {
         v.split(['-', '+'])
             .next()
