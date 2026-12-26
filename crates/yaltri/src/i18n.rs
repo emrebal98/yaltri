@@ -73,7 +73,6 @@ pub fn color_name(color: yaltri_color::Rgb) -> &'static str {
 }
 
 /// Code of the active language.
-#[cfg(test)]
 pub fn current() -> &'static str {
     TABLES[*CURRENT.read().unwrap()].0
 }

@@ -174,6 +174,7 @@ Yaltri checks for a new version once a day and downloads it in the background. W
 and starts again in a few seconds. Turn the daily check off under **Settings → General**; the button in
 Settings → About still checks on demand. On Linux this works for the copy `install.sh` installed; a copy
 from a package manager is updated by it.
+Settings → About shows what is new, before you install and after Yaltri updates.
 
 ## Settings and files
 

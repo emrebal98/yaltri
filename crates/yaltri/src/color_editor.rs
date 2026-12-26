@@ -637,7 +637,9 @@ impl ColorEditor {
             .border_color(p.border_strong)
             .hover(|d| d.text_color(p.accent_strong))
             .child(t("editor.hint_settings"))
-            .on_click(|_, _, cx| settings_view::open_at(Some(ToolId::Picker), cx));
+            .on_click(|_, _, cx| {
+                settings_view::open_at(Some(settings_view::Section::Tool(ToolId::Picker)), cx)
+            });
         div()
             .flex()
             .items_center()

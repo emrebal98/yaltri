@@ -83,3 +83,23 @@ Releases are prepared by [release-please](https://github.com/googleapis/release-
   [release](https://github.com/emrebal98/yaltri/releases) and publishes it with the changelog as its notes.
 
 To try the build without releasing: **Actions → Release → Run workflow**.
+
+### Release notes for users
+
+Settings → About shows each version's changes: the `CHANGELOG.md` entry, cleaned up. Each line can be
+replaced by a note written for users, and **every `feat`, `fix` and `perf` PR must add one** (the `titles`
+check enforces it):
+
+- `notes/<PR number>.en.md` and `notes/<PR number>.tr.md`, e.g. `notes/84.en.md`. Open the PR first to
+  get its number, then add the notes in a commit.
+- One or two plain sentences, for people using Yaltri rather than for developers. Leave out the tool name:
+  the changelog scope adds it (`fix(media): …` shows as "Media: …"). No headings or links.
+- Claude can write both while making the change; review them like the code.
+
+The version comes from the changelog: a note belongs to the release whose entry lists its PR. So nothing
+names a version, nothing is renamed at release time, and there is no separate notes PR. PRs from before
+this have no notes and show their cleaned commit subject.
+
+```md
+Pick which player the media keys control, even while a browser plays a video.
+```

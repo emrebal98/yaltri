@@ -174,6 +174,7 @@ menüsünde ve **Ayarlar → Hakkında**'da **Güncellemeyi yükle** çıkar; t�
 güncellenip yeniden açılır. Günlük denetimi **Ayarlar → Genel**'den kapatabilirsin; Ayarlar → Hakkında'daki
 buton yine istediğinde denetler. Linux'ta bu, `install.sh` ile kurulan kopya için çalışır; paket yöneticisiyle
 kurulan kopyayı paket yöneticisi günceller.
+Ayarlar → Hakkında, kurmadan önce ve güncellemeden sonra yenilikleri gösterir.
 
 ## Ayarlar ve dosyalar
 

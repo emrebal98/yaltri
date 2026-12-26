@@ -43,6 +43,7 @@ const FILES: &[(&str, &[u8])] = embed!(
     "icons/plus.svg",
     "icons/power.svg",
     "icons/refresh-cw.svg",
+    "icons/scroll-text.svg",
     "icons/search.svg",
     "icons/search-x.svg",
     "icons/settings.svg",

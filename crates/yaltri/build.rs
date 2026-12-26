@@ -11,6 +11,9 @@ use resvg::tiny_skia;
 const SIZES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 
 fn main() {
+    // Every platform; the Windows-only resources come after the return below.
+    notes_table();
+
     let svg_path = "../../design/brand/app-icon.svg";
     println!("cargo:rerun-if-changed={svg_path}");
     println!("cargo:rerun-if-changed=build.rs");
@@ -31,6 +34,43 @@ fn main() {
     embed_resource::compile(&rc_path, embed_resource::NONE)
         .manifest_optional()
         .expect("embedding resources");
+}
+
+/// Writes `$OUT_DIR/notes_table.rs`: `&[(version, lang, contents)]` for
+/// every `notes/<version>.<lang>.md`, embedded with `include_str!`.
+fn notes_table() {
+    let dir = std::path::Path::new("../../notes");
+    println!("cargo:rerun-if-changed=../../notes");
+    println!("cargo:rerun-if-changed=../../CHANGELOG.md");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|entries| entries.flatten().map(|e| e.path()).collect())
+        .unwrap_or_default();
+    files.sort();
+    let mut table = String::from("&[\n");
+    for path in files {
+        if path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some((version, lang)) = stem.rsplit_once('.') else {
+            continue;
+        };
+        if version.is_empty() || lang.is_empty() {
+            continue;
+        }
+        // Absolute without `canonicalize`, which gives `\\?\` paths on Windows.
+        let abs = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+            .join(&path);
+        table.push_str(&format!(
+            "    ({version:?}, {lang:?}, include_str!({:?})),\n",
+            abs.display().to_string()
+        ));
+    }
+    table.push(']');
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::write(out.join("notes_table.rs"), table).expect("write notes table");
 }
 
 /// ICO with every size: small ones as classic 32-bit bitmaps (what the

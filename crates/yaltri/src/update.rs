@@ -2,7 +2,8 @@
 //! General can turn that off) and when the user asks; a newer release is
 //! downloaded in the background, checked against the SHA-256 GitHub
 //! publishes for it, and installed when the user picks "Install update"
-//! (tray menu or Settings → About).
+//! (tray menu or Settings → About). The same check fetches that release's
+//! notes for Settings → About; failing to get them changes nothing else.
 //!
 //! - Windows: the downloaded `.exe` is started; like any download it
 //!   installs itself over the running copy (see `install`) and starts again.
@@ -23,6 +24,8 @@ pub const REPO_URL: &str = "https://github.com/emrebal98/yaltri";
 pub const RELEASES_URL: &str = "https://github.com/emrebal98/yaltri/releases/latest";
 pub const LICENSES_URL: &str = "https://github.com/emrebal98/yaltri/blob/main/assets/icons/LICENSE";
 const API_URL: &str = "https://api.github.com/repos/emrebal98/yaltri/releases/latest";
+/// Notes are read from the release's tag: `<tag>/notes/<PR>.<lang>.md`.
+const NOTES_URL: &str = "https://raw.githubusercontent.com/emrebal98/yaltri";
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -39,6 +42,98 @@ pub struct Release {
     url: String,
     /// `sha256:<hex>` as GitHub reports it, if it does.
     digest: Option<String>,
+    pub notes: ReleaseNotes,
+}
+
+/// A newer release's notes as fetched; which language is shown is decided
+/// when rendering, so a language change applies at once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReleaseNotes {
+    /// The GitHub release text (its CHANGELOG.md section): the frame.
+    pub body: Option<String>,
+    /// `(PR number, lang, text)` of the notes found in the release's tag.
+    pub notes: Vec<(String, String, String)>,
+}
+
+impl ReleaseNotes {
+    /// The cleaned release text, with each PR's note in the UI language
+    /// (else English) in place of its commit subject.
+    pub fn resolve(&self, version: &str, lang: &str) -> Option<crate::notes::Notes> {
+        let mut notes = crate::notes::parse_changelog_section(version, self.body.as_deref()?)?;
+        let table: Vec<(&str, &str, &str)> = self
+            .notes
+            .iter()
+            .map(|(pr, l, text)| (pr.as_str(), l.as_str(), text.as_str()))
+            .collect();
+        crate::notes::apply_notes(&mut notes, |pr| crate::notes::note_for(pr, lang, &table));
+        Some(notes)
+    }
+}
+
+/// At most this many PRs' notes are fetched per check.
+const MAX_NOTE_PRS: usize = 20;
+
+/// The PRs `version`'s release text lists, in order.
+fn body_prs(version: &str, body: &str) -> Vec<u32> {
+    crate::notes::parse_changelog_section(version, body)
+        .map(|notes| {
+            notes
+                .groups
+                .iter()
+                .flat_map(|g| &g.items)
+                .filter_map(|i| i.pr)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The release's notes: `notes/<PR>.<lang>.md` from its tag for every PR its
+/// text lists. A missing file or any error just leaves that note out.
+fn fetch_notes(tag: &str, version: &str, body: Option<String>) -> ReleaseNotes {
+    let prs = body
+        .as_deref()
+        .map(|b| body_prs(version, b))
+        .unwrap_or_default();
+    let fetch = |pr: u32, lang: &str| {
+        let url = format!("{NOTES_URL}/{tag}/notes/{pr}.{lang}.md");
+        match curl(&["--connect-timeout", "3", "--max-time", "10", &url]) {
+            Ok(bytes) => String::from_utf8(bytes).ok(),
+            Err(e) => {
+                tracing::debug!("no {lang} note for #{pr}: {e:#}");
+                None
+            }
+        }
+    };
+    ReleaseNotes {
+        notes: gather_notes(fetch, &prs),
+        body,
+    }
+}
+
+/// Runs every fetch (both languages of up to `MAX_NOTE_PRS` PRs) at once,
+/// so a slow host delays the update check once, not once per file.
+fn gather_notes(
+    fetch: impl Fn(u32, &str) -> Option<String> + Sync,
+    prs: &[u32],
+) -> Vec<(String, String, String)> {
+    let fetch = &fetch;
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = prs
+            .iter()
+            .take(MAX_NOTE_PRS)
+            .flat_map(|&pr| ["en", "tr"].map(move |lang| (pr, lang)))
+            .map(|(pr, lang)| {
+                let job = scope.spawn(move || fetch(pr, lang));
+                (pr, lang, job)
+            })
+            .collect();
+        jobs.into_iter()
+            .filter_map(|(pr, lang, job)| {
+                let text = job.join().ok().flatten()?;
+                Some((pr.to_string(), lang.to_owned(), text))
+            })
+            .collect()
+    })
 }
 
 /// Where the updater stands; the tray and Settings show it.
@@ -88,10 +183,13 @@ pub fn check() -> Result<Option<Release>> {
         .get("digest")
         .and_then(|d| d.as_str())
         .map(str::to_owned);
+    let body = json.get("body").and_then(|b| b.as_str()).map(str::to_owned);
+    let notes = fetch_notes(tag, &version, body);
     Ok(Some(Release {
         version,
         url,
         digest,
+        notes,
     }))
 }
 
@@ -257,7 +355,7 @@ fn sha256_hex(file: &Path) -> Result<String> {
 }
 
 /// Numeric dotted comparison; pre-release suffixes are ignored.
-fn is_newer(candidate: &str, current: &str) -> bool {
+pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
     let parts = |v: &str| -> Vec<u64> {
         v.split(['-', '+'])
             .next()
@@ -272,6 +370,104 @@ fn is_newer(candidate: &str, current: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BODY_0_7_2: &str = "## [0.7.2](https://github.com/emrebal98/yaltri/compare/v0.7.1...v0.7.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **media:** show app names instead of raw ids on windows ([#84](https://github.com/emrebal98/yaltri/issues/84)) ([3e3e07d](https://github.com/emrebal98/yaltri/commit/3e3e07d))
+";
+
+    fn first_item(notes: &crate::notes::Notes) -> &str {
+        &notes.groups[0].items[0].text
+    }
+
+    fn note(pr: &str, lang: &str, text: &str) -> (String, String, String) {
+        (pr.into(), lang.into(), text.into())
+    }
+
+    #[test]
+    fn resolve_uses_notes_then_cleaned_lines() {
+        let notes = ReleaseNotes {
+            body: Some(BODY_0_7_2.into()),
+            notes: vec![
+                note("84", "en", "App names show."),
+                note("84", "tr", "Uygulama adları görünür."),
+            ],
+        };
+        assert_eq!(
+            first_item(&notes.resolve("0.7.2", "tr").unwrap()),
+            "Uygulama adları görünür."
+        );
+        assert_eq!(
+            first_item(&notes.resolve("0.7.2", "en").unwrap()),
+            "App names show."
+        );
+
+        let body_only = ReleaseNotes {
+            body: Some(BODY_0_7_2.into()),
+            notes: Vec::new(),
+        };
+        assert_eq!(
+            first_item(&body_only.resolve("0.7.2", "tr").unwrap()),
+            "Show app names instead of raw ids on windows"
+        );
+
+        let no_body = ReleaseNotes {
+            body: None,
+            notes: vec![note("84", "en", "App names show.")],
+        };
+        assert_eq!(no_body.resolve("0.7.2", "en"), None);
+    }
+
+    #[test]
+    fn resolve_tr_without_en_uses_the_cleaned_line() {
+        let notes = ReleaseNotes {
+            body: Some(BODY_0_7_2.into()),
+            notes: vec![note("84", "tr", "Türkçe.")],
+        };
+        assert_eq!(
+            first_item(&notes.resolve("0.7.2", "tr").unwrap()),
+            "Show app names instead of raw ids on windows"
+        );
+    }
+
+    #[test]
+    fn body_prs_lists_the_versions_prs() {
+        assert_eq!(body_prs("0.7.2", BODY_0_7_2), vec![84]);
+        assert!(body_prs("0.7.2", "no sections").is_empty());
+    }
+
+    #[test]
+    fn notes_are_fetched_in_parallel() {
+        // Six fetches of 300 ms each: one after the other would be 1.8 s,
+        // and the update check waits for them.
+        let start = std::time::Instant::now();
+        let notes = gather_notes(
+            |pr, lang| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                Some(format!("{pr} {lang}"))
+            },
+            &[1, 2, 3],
+        );
+        assert_eq!(notes.len(), 6);
+        assert!(notes.contains(&note("2", "tr", "2 tr")));
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(900),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    #[test]
+    fn notes_fetch_is_capped() {
+        let prs: Vec<u32> = (1..=30).collect();
+        let notes = gather_notes(|pr, lang| Some(format!("{pr} {lang}")), &prs);
+        assert_eq!(notes.len(), 2 * MAX_NOTE_PRS);
+        let missing = gather_notes(|_, _| None, &[1, 2]);
+        assert!(missing.is_empty());
+    }
 
     #[test]
     fn compares_versions_numerically() {

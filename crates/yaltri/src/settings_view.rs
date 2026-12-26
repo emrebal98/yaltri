@@ -34,8 +34,15 @@ pub fn open(cx: &mut App) {
     open_at(None, cx);
 }
 
+/// A part of Settings to scroll to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Tool(ToolId),
+    About,
+}
+
 /// Opens settings scrolled to `tool`'s section (the top when `None`).
-pub fn open_at(tool: Option<ToolId>, cx: &mut App) {
+pub fn open_at(tool: Option<Section>, cx: &mut App) {
     if let Some((handle, view)) = cx.global::<Daemon>().settings_window.clone()
         && cx.windows().contains(&handle)
     {
@@ -78,6 +85,32 @@ fn udev_installed() -> bool {
 }
 
 /// Localized tool name.
+/// A changelog group heading in the UI language; notes files keep theirs.
+fn heading_label(heading: &crate::notes::Heading) -> String {
+    use crate::notes::Heading;
+    match heading {
+        Heading::Features => t("notes.group.features").to_owned(),
+        Heading::Fixes => t("notes.group.fixes").to_owned(),
+        Heading::Performance => t("notes.group.performance").to_owned(),
+        Heading::Reverts => t("notes.group.reverts").to_owned(),
+        Heading::Breaking => t("notes.group.breaking").to_owned(),
+        Heading::Text(text) => text.clone(),
+    }
+}
+
+fn scope_label(scope: crate::notes::Scope) -> &'static str {
+    use crate::notes::Scope;
+    match scope {
+        Scope::Search => tool_name(ToolId::Launcher),
+        Scope::Picker => tool_name(ToolId::Picker),
+        Scope::Battery => tool_name(ToolId::Battery),
+        Scope::Media => tool_name(ToolId::Media),
+        Scope::Settings => t("notes.scope.settings"),
+        Scope::Tray => t("notes.scope.tray"),
+        Scope::Updates => t("notes.scope.updates"),
+    }
+}
+
 pub fn tool_name(tool: ToolId) -> &'static str {
     match tool {
         ToolId::Launcher => t("tool.launcher"),
@@ -134,7 +167,10 @@ pub struct SettingsView {
     toast: Option<(bool, SharedString)>,
     scroll: ScrollHandle,
     /// Section to bring to the top on the next render.
-    scroll_to: Option<ToolId>,
+    scroll_to: Option<Section>,
+    /// What's new lists every version since the last one seen; older ones
+    /// stay folded until asked for.
+    notes_expanded: bool,
     /// Linux: the battery tool's udev rule is in place (always true
     /// elsewhere), and whether it is being installed.
     udev_installed: bool,
@@ -230,6 +266,7 @@ impl SettingsView {
             _toast_timer: None,
             scroll: ScrollHandle::new(),
             scroll_to: None,
+            notes_expanded: false,
             udev_installed: udev_installed(),
             udev_busy: false,
             _refresh: refresh,
@@ -1536,6 +1573,89 @@ impl SettingsView {
         out
     }
 
+    /// A "What's new" list: `title`, then each version's groups. With more
+    /// than one version, each gets a subheading and all but the newest wait
+    /// behind "Earlier versions".
+    fn notes_block(
+        &self,
+        id: &'static str,
+        title: String,
+        notes: &[crate::notes::Notes],
+        p: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let several = notes.len() > 1;
+        let shown = if self.notes_expanded { notes.len() } else { 1 };
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .pt(px(12.))
+            .border_t_1()
+            .border_color(p.border)
+            .child(
+                div()
+                    .ts(13., 18.)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            );
+        for version in notes.iter().take(shown) {
+            let mut column = div().flex().flex_col().gap(px(4.));
+            if several {
+                column = column.child(
+                    div()
+                        .ts(12., 16.)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.foreground)
+                        .child(version.version.clone()),
+                );
+            }
+            for group in &version.groups {
+                if let Some(heading) = &group.heading {
+                    column = column.child(
+                        div()
+                            .pt(px(2.))
+                            .ts(12., 16.)
+                            .text_color(p.muted)
+                            .child(heading_label(heading)),
+                    );
+                }
+                for item in &group.items {
+                    let text = match item.scope {
+                        Some(scope) => format!("{}: {}", scope_label(scope), item.text),
+                        None => item.text.clone(),
+                    };
+                    let row = div().flex().gap(px(6.)).ts(13., 18.);
+                    column = column.child(
+                        row.child(div().flex_none().text_color(p.muted).child("•"))
+                            .child(div().flex_1().min_w_0().child(text)),
+                    );
+                }
+            }
+            block = block.child(column);
+        }
+        if shown < notes.len() {
+            block = block.child(
+                div()
+                    .id(id)
+                    .ts(12., 16.)
+                    .text_color(p.foreground)
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .border_b_1()
+                            .border_color(p.border_strong)
+                            .child(t("settings.about.earlier")),
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.notes_expanded = true;
+                        cx.notify();
+                    })),
+            );
+        }
+        block.into_any_element()
+    }
+
     fn about_section(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let config_path = cx.global::<Daemon>().paths.settings_file();
         let config_dir = config_path.parent().map(|d| d.to_path_buf());
@@ -1587,7 +1707,7 @@ impl SettingsView {
                 .text_color(p.muted)
                 .cursor_default()
         };
-        let update_button = match state {
+        let update_button = match state.clone() {
             UpdateState::Checking => busy(t("settings.about.checking").to_owned(), "refresh-cw"),
             UpdateState::Downloading(r) => busy(
                 tf("settings.about.downloading", &[("version", &r.version)]),
@@ -1613,6 +1733,38 @@ impl SettingsView {
                 .child(t("settings.about.check"))
                 .on_click(|_, _, cx| crate::daemon::check_update(cx)),
         };
+
+        // Before installing: what the ready (or downloadable) version brings.
+        let lang = crate::i18n::current();
+        let before_install = match &state {
+            UpdateState::Ready { release, .. } | UpdateState::Available(release) => {
+                release.notes.resolve(&release.version, lang).map(|notes| {
+                    self.notes_block(
+                        "notes-before",
+                        tf("settings.about.whats_new", &[("version", &release.version)]),
+                        &[notes],
+                        p,
+                        cx,
+                    )
+                })
+            }
+            _ => None,
+        };
+        // After updating: every version since the one the user came from,
+        // otherwise this version's notes.
+        let after_notes = match &cx.global::<Daemon>().whats_new_from {
+            Some(from) => crate::notes::since(from, update::VERSION, lang),
+            None => crate::notes::embedded(update::VERSION, lang)
+                .into_iter()
+                .collect(),
+        };
+        let after_title = if cx.global::<Daemon>().whats_new_from.is_some() {
+            t("settings.about.whats_new_since").to_owned()
+        } else {
+            tf("settings.about.whats_new", &[("version", update::VERSION)])
+        };
+        let after_update = (!after_notes.is_empty())
+            .then(|| self.notes_block("notes-after", after_title, &after_notes, p, cx));
 
         let body = div()
             .p(px(16.))
@@ -1651,6 +1803,8 @@ impl SettingsView {
                     )
                     .child(update_button),
             )
+            .children(before_install)
+            .children(after_update)
             .child(
                 div()
                     .ts(13., 19.)
@@ -1754,25 +1908,26 @@ impl Render for SettingsView {
         // Each section is a header followed by its body; remember where each
         // tool's header lands among the scroll's children.
         let first = usize::from(warning.is_some());
-        let mut starts: Vec<(ToolId, usize)> = Vec::new();
+        let mut starts: Vec<(Section, usize)> = Vec::new();
         let mut sections: Vec<AnyElement> = Vec::new();
         sections.extend(self.general_section(p, cx));
         if is_implemented(ToolId::Launcher) {
-            starts.push((ToolId::Launcher, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Launcher), first + sections.len()));
             sections.extend(self.launcher_section(p, cx));
         }
         if is_implemented(ToolId::Picker) {
-            starts.push((ToolId::Picker, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Picker), first + sections.len()));
             sections.extend(self.picker_section(p, cx));
         }
         if is_implemented(ToolId::Battery) {
-            starts.push((ToolId::Battery, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Battery), first + sections.len()));
             sections.extend(self.battery_section(p, cx));
         }
         if is_implemented(ToolId::Media) {
-            starts.push((ToolId::Media, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Media), first + sections.len()));
             sections.extend(self.media_section(p, cx));
         }
+        starts.push((Section::About, first + sections.len()));
         sections.extend(self.about_section(p, cx));
         if let Some(tool) = self.scroll_to.take()
             && let Some(&(_, ix)) = starts.iter().find(|(t, _)| *t == tool)
@@ -1860,5 +2015,58 @@ impl Render for SettingsView {
                         ),
                 )
             })
+    }
+}
+
+#[cfg(test)]
+mod notes_label_tests {
+    use super::*;
+    use crate::notes::{Heading, Scope};
+
+    #[test]
+    fn heading_label_localizes() {
+        assert_eq!(heading_label(&Heading::Features), t("notes.group.features"));
+        assert_eq!(heading_label(&Heading::Fixes), t("notes.group.fixes"));
+        assert_eq!(
+            heading_label(&Heading::Performance),
+            t("notes.group.performance")
+        );
+        assert_eq!(heading_label(&Heading::Reverts), t("notes.group.reverts"));
+        assert_eq!(heading_label(&Heading::Breaking), t("notes.group.breaking"));
+        assert_eq!(heading_label(&Heading::Text("New".into())), "New");
+    }
+
+    #[test]
+    fn scope_label_localizes() {
+        assert_eq!(scope_label(Scope::Search), tool_name(ToolId::Launcher));
+        assert_eq!(scope_label(Scope::Picker), tool_name(ToolId::Picker));
+        assert_eq!(scope_label(Scope::Battery), tool_name(ToolId::Battery));
+        assert_eq!(scope_label(Scope::Media), tool_name(ToolId::Media));
+        assert_eq!(scope_label(Scope::Settings), t("notes.scope.settings"));
+        assert_eq!(scope_label(Scope::Tray), t("notes.scope.tray"));
+        assert_eq!(scope_label(Scope::Updates), t("notes.scope.updates"));
+    }
+
+    #[test]
+    fn notes_keys_exist_in_both_languages() {
+        let en = include_str!("../locales/en.toml");
+        let tr = include_str!("../locales/tr.toml");
+        for key in [
+            "notes.group.features",
+            "notes.group.fixes",
+            "notes.group.performance",
+            "notes.group.reverts",
+            "notes.group.breaking",
+            "notes.scope.settings",
+            "notes.scope.tray",
+            "notes.scope.updates",
+            "settings.about.whats_new",
+            "settings.about.whats_new_since",
+            "settings.about.earlier",
+        ] {
+            let line = format!("\"{key}\" = ");
+            assert!(en.contains(&line), "en.toml lacks {key}");
+            assert!(tr.contains(&line), "tr.toml lacks {key}");
+        }
     }
 }
