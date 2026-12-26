@@ -33,6 +33,9 @@ pub struct GeneralSettings {
     pub theme: String,
     /// Look for a new release once a day and download it in the background.
     pub check_updates: bool,
+    /// Version whose notes the user has seen; set by Yaltri, not shown in
+    /// Settings.
+    pub last_seen_version: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -170,6 +173,7 @@ impl Default for GeneralSettings {
             language: "auto".into(),
             theme: "system".into(),
             check_updates: true,
+            last_seen_version: String::new(),
         }
     }
 }
@@ -392,8 +396,19 @@ mod tests {
         let mut s = Settings::default();
         s.launcher.hotkey = "Ctrl+Space".into();
         s.picker.enabled = true;
+        s.general.last_seen_version = "0.7.2".into();
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap().settings, s);
+    }
+
+    #[test]
+    fn last_seen_version_defaults_to_empty() {
+        let dir = temp_dir("last-seen");
+        let path = dir.join("settings.toml");
+        fs::write(&path, "[general]\nlanguage = \"tr\"\n").unwrap();
+        let s = Settings::load(&path).unwrap().settings;
+        assert_eq!(s.general.last_seen_version, "");
+        assert_eq!(s.general.language, "tr");
     }
 
     #[test]

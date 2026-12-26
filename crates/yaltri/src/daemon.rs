@@ -791,6 +791,8 @@ fn handle(cmd: Command, cx: &mut App) {
         Command::Toggle(ToolId::Media) => {}
         Command::Media(action) => crate::media::handle(action, cx),
         Command::Settings => settings_view::open(cx),
+        // Wired up with the tray item.
+        Command::WhatsNew => {}
         Command::Update => match cx.global::<Daemon>().update.clone() {
             UpdateState::Ready { release, file } => match update::install(&file) {
                 Ok(()) => {

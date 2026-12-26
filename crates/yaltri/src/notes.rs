@@ -7,6 +7,8 @@
 //! group (changelog), `* ` / `- ` an item; anything else in a notes file is a
 //! paragraph.
 
+#![allow(dead_code)] // Until Settings → About uses it (Task 6).
+
 use crate::update::is_newer;
 
 /// `(version, lang, contents)` of every `notes/<version>.<lang>.md`
@@ -53,6 +55,36 @@ pub fn since(from: &str, current: &str, lang: &str) -> Vec<Notes> {
     });
     versions.dedup();
     versions.iter().filter_map(|v| embedded(v, lang)).collect()
+}
+
+/// What to do about notes at startup, from `general.last_seen_version`.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Startup {
+    /// Nothing seen yet (fresh install, or an update from a build without
+    /// notes): remember this version, show nothing.
+    Fresh,
+    /// Updated since the notes were last seen: offer them.
+    Updated {
+        from: String,
+    },
+    Same,
+    /// An older build than the one last seen: just remember this one.
+    Downgraded,
+}
+
+pub fn startup(last_seen: &str, current: &str) -> Startup {
+    let last_seen = last_seen.trim();
+    if last_seen.is_empty() {
+        Startup::Fresh
+    } else if is_newer(current, last_seen) {
+        Startup::Updated {
+            from: last_seen.to_owned(),
+        }
+    } else if is_newer(last_seen, current) {
+        Startup::Downgraded
+    } else {
+        Startup::Same
+    }
 }
 
 /// One version's notes.
@@ -596,5 +628,33 @@ mod embed_tests {
     fn pick_tr_missing_falls_back_to_en() {
         assert_eq!(pick("1.0.0", "tr", &[("1.0.0", "en", "EN")]), Some("EN"));
         assert_eq!(pick("2.0.0", "en", TABLE), None);
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+
+    #[test]
+    fn startup_decides() {
+        assert_eq!(startup("", "0.7.3"), Startup::Fresh);
+        assert_eq!(
+            startup("0.7.2", "0.7.3"),
+            Startup::Updated {
+                from: "0.7.2".into()
+            }
+        );
+        assert_eq!(startup("0.7.3", "0.7.3"), Startup::Same);
+        assert_eq!(startup("0.8.0", "0.7.3"), Startup::Downgraded);
+    }
+
+    #[test]
+    fn startup_decision_handles_garbage() {
+        assert_eq!(
+            startup("abc", "0.7.3"),
+            Startup::Updated { from: "abc".into() }
+        );
+        assert!(matches!(startup("0.7", "0.7.3"), Startup::Updated { .. }));
+        assert_eq!(startup("  ", "0.7.3"), Startup::Fresh);
     }
 }
