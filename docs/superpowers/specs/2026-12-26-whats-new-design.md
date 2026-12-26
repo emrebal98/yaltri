@@ -1,7 +1,41 @@
 # What's new — design
 
 Date: 2026-12-26
-Status: proposed (awaiting approval)
+Status: approved; revised the same day (notes per PR, below)
+
+## Revision: notes per PR (supersedes the per-version notes files)
+
+Per-version files (`notes/<version>.<lang>.md`) were fragile: the notes PR
+had to name a version that release-please could still change (0.7.3 →
+0.8.0), and only a manual check of the release PR title caught it. Instead:
+
+- **Each user-facing PR carries its own note:** `notes/<PR number>.en.md`
+  and `notes/<PR number>.tr.md`. `feat`, `fix` and `perf` PRs must add both;
+  the required `titles` check in `pr-lint.yml` enforces it. `docs`, `chore`,
+  `ci`, `refactor`, `test` and Dependabot PRs need none.
+- **The version comes from the changelog.** Every changelog bullet ends with
+  `([#84](…))`. A note belongs to the section that lists its PR number, so no
+  file carries a version, nothing is renamed after a release, and there is no
+  separate notes PR.
+- **Notes replace single lines.** The cleaned changelog section stays the
+  frame (version, groups, scope prefix). Each item whose PR has a note shows
+  the note text instead of the commit subject. Items without a note keep the
+  cleaned subject, so nothing goes missing.
+- **Note format:** plain text, one short sentence or two, written for users,
+  without the tool name (the scope prefix adds it: "Media: …"). A leading
+  `- `/`* `, a BOM and `**` are dropped; lines are joined with spaces. An
+  empty file counts as no note.
+- **Languages:** the UI language's note, else the English one, else the
+  cleaned subject. A Turkish note without an English one is ignored.
+- **Before installing:** the update check reads the PR numbers from the
+  release `body` it already downloads, and fetches `notes/<n>.<lang>.md` from
+  the release's tag for each, all in parallel, at most 20 PRs. Anything not
+  fetched falls back to the cleaned line.
+- **Gone:** the separate notes PR, the version guard test, the manual title
+  check, `## heading` / paragraph support in notes files.
+
+Where the sections below talk about per-version notes files, hand-written
+headings or the notes PR, this revision wins.
 
 ## Intent and why
 

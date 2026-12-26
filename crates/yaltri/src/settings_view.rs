@@ -1626,12 +1626,10 @@ impl SettingsView {
                         None => item.text.clone(),
                     };
                     let row = div().flex().gap(px(6.)).ts(13., 18.);
-                    column = column.child(if item.paragraph {
-                        row.child(text)
-                    } else {
+                    column = column.child(
                         row.child(div().flex_none().text_color(p.muted).child("•"))
-                            .child(div().flex_1().min_w_0().child(text))
-                    });
+                            .child(div().flex_1().min_w_0().child(text)),
+                    );
                 }
             }
             block = block.child(column);
