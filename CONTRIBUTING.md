@@ -1,7 +1,5 @@
 # Contributing
 
-**English** · [Türkçe](CONTRIBUTING.tr.md)
-
 Contributions are welcome. Open an [issue](https://github.com/emrebal98/yaltri/issues) for bugs and ideas.
 
 ## Setup
@@ -53,9 +51,9 @@ The UI is built with [GPUI](https://gpui.rs). GPUI is pre-1.0, so its version is
 
 ## Documentation languages
 
-Each README translation lives next to `README.md` as `README.<lang>.md` (for example `README.tr.md`);
-this guide works the same way (`CONTRIBUTING.<lang>.md`).
+Each README translation lives next to `README.md` as `README.<lang>.md` (for example `README.tr.md`).
 To add one, copy `README.md`, translate it, and add a link to the language line at the top of every README.
+This guide stays in English only.
 
 ## Contributing workflow
 
