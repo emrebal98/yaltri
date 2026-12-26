@@ -28,4 +28,4 @@ yaltri-platform.workspace = true
 
 [build-dependencies]
 embed-resource = "3"
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.51", default-features = false }

@@ -17,7 +17,8 @@ pub fn svg_rgba(svg: &str, size: u32, color: Option<&str>) -> Option<Vec<u8>> {
         Some(c) => svg.replace("currentColor", c),
         None => svg.to_owned(),
     };
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
+    let tree =
+        usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(size, size)?;
     let scale = size as f32 / tree.size().width().max(tree.size().height());
     resvg::render(

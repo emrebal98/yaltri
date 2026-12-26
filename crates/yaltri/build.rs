@@ -77,8 +77,12 @@ fn notes_table() {
 /// shell's small-icon paths read reliably), 256 px as PNG.
 fn render_ico(svg_path: &str) -> Vec<u8> {
     let svg = std::fs::read_to_string(svg_path).expect("app icon svg");
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default())
-        .expect("valid app icon svg");
+    let tree = resvg::usvg::Tree::from_str(
+        &svg,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .expect("valid app icon svg");
 
     let images: Vec<(u32, Vec<u8>)> = SIZES
         .iter()
