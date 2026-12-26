@@ -35,7 +35,7 @@ fn collect() -> anyhow::Result<Vec<PlayerInfo>> {
     let mut out = Vec::new();
     for i in 0..sessions.Size()? {
         let session = sessions.GetAt(i)?;
-        let id = session.SourceAppUserModelId()?.to_string();
+        let id = session.SourceAppUserModelId()?.to_string_lossy();
         let info = session.GetPlaybackInfo()?;
         let playing = info.PlaybackStatus()? == PlaybackStatus::Playing;
         let controls = info.Controls()?;
@@ -87,7 +87,7 @@ impl MediaBackend for SmtcBackend {
         let sessions = mgr.GetSessions().context("GetSessions")?;
         for i in 0..sessions.Size()? {
             let session = sessions.GetAt(i)?;
-            if session.SourceAppUserModelId()?.to_string() == player_id {
+            if session.SourceAppUserModelId()?.to_string_lossy() == player_id {
                 match action {
                     MediaAction::PlayPause => {
                         session.TryTogglePlayPauseAsync()?.join()?;
