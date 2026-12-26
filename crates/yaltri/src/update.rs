@@ -2,7 +2,8 @@
 //! General can turn that off) and when the user asks; a newer release is
 //! downloaded in the background, checked against the SHA-256 GitHub
 //! publishes for it, and installed when the user picks "Install update"
-//! (tray menu or Settings → About).
+//! (tray menu or Settings → About). The same check fetches that release's
+//! notes for Settings → About; failing to get them changes nothing else.
 //!
 //! - Windows: the downloaded `.exe` is started; like any download it
 //!   installs itself over the running copy (see `install`) and starts again.
@@ -23,6 +24,8 @@ pub const REPO_URL: &str = "https://github.com/emrebal98/yaltri";
 pub const RELEASES_URL: &str = "https://github.com/emrebal98/yaltri/releases/latest";
 pub const LICENSES_URL: &str = "https://github.com/emrebal98/yaltri/blob/main/assets/icons/LICENSE";
 const API_URL: &str = "https://api.github.com/repos/emrebal98/yaltri/releases/latest";
+/// Hand-written notes are read from the release's tag: `<tag>/notes/<v>.<lang>.md`.
+const NOTES_URL: &str = "https://raw.githubusercontent.com/emrebal98/yaltri";
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -39,6 +42,57 @@ pub struct Release {
     url: String,
     /// `sha256:<hex>` as GitHub reports it, if it does.
     digest: Option<String>,
+    pub notes: ReleaseNotes,
+}
+
+/// A newer release's notes as fetched; which one is shown is decided when
+/// rendering, so a language change applies at once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReleaseNotes {
+    /// `notes/<v>.en.md` and `.tr.md` from the release's tag.
+    pub en: Option<String>,
+    pub tr: Option<String>,
+    /// The GitHub release text (its CHANGELOG.md section).
+    pub body: Option<String>,
+}
+
+impl ReleaseNotes {
+    /// Hand-written in `lang`, else English, else the cleaned release text.
+    pub fn resolve(&self, version: &str, lang: &str) -> Option<crate::notes::Notes> {
+        let mut table = Vec::new();
+        for (code, text) in [("en", &self.en), ("tr", &self.tr)] {
+            if let Some(text) = text {
+                table.push((version, code, text.as_str()));
+            }
+        }
+        crate::notes::pick(version, lang, &table)
+            .map(|text| crate::notes::parse_hand_written(version, text))
+            .filter(|notes| !notes.groups.is_empty())
+            .or_else(|| {
+                self.body
+                    .as_deref()
+                    .and_then(|body| crate::notes::parse_changelog_section(version, body))
+            })
+    }
+}
+
+/// The release's hand-written notes; a missing file or any error is `None`.
+fn fetch_notes(tag: &str, version: &str, body: Option<String>) -> ReleaseNotes {
+    let fetch = |lang: &str| {
+        let url = format!("{NOTES_URL}/{tag}/notes/{version}.{lang}.md");
+        match curl(&["--max-time", "10", &url]) {
+            Ok(bytes) => String::from_utf8(bytes).ok(),
+            Err(e) => {
+                tracing::debug!("no {lang} notes for {version}: {e:#}");
+                None
+            }
+        }
+    };
+    ReleaseNotes {
+        en: fetch("en"),
+        tr: fetch("tr"),
+        body,
+    }
 }
 
 /// Where the updater stands; the tray and Settings show it.
@@ -88,10 +142,13 @@ pub fn check() -> Result<Option<Release>> {
         .get("digest")
         .and_then(|d| d.as_str())
         .map(str::to_owned);
+    let body = json.get("body").and_then(|b| b.as_str()).map(str::to_owned);
+    let notes = fetch_notes(tag, &version, body);
     Ok(Some(Release {
         version,
         url,
         digest,
+        notes,
     }))
 }
 
@@ -272,6 +329,53 @@ pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BODY_0_7_2: &str = "## [0.7.2](https://github.com/emrebal98/yaltri/compare/v0.7.1...v0.7.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **media:** show app names instead of raw ids on windows ([#84](https://github.com/emrebal98/yaltri/issues/84)) ([3e3e07d](https://github.com/emrebal98/yaltri/commit/3e3e07d))
+";
+
+    fn first_item(notes: &crate::notes::Notes) -> &str {
+        &notes.groups[0].items[0].text
+    }
+
+    #[test]
+    fn resolve_prefers_lang_then_en_then_body() {
+        let all = ReleaseNotes {
+            en: Some("## New\n- English\n".into()),
+            tr: Some("## Yeni\n- Türkçe\n".into()),
+            body: Some(BODY_0_7_2.into()),
+        };
+        assert_eq!(first_item(&all.resolve("0.7.2", "tr").unwrap()), "Türkçe");
+        assert_eq!(first_item(&all.resolve("0.7.2", "en").unwrap()), "English");
+
+        let body_only = ReleaseNotes {
+            body: Some(BODY_0_7_2.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            first_item(&body_only.resolve("0.7.2", "tr").unwrap()),
+            "Show app names instead of raw ids on windows"
+        );
+
+        assert_eq!(ReleaseNotes::default().resolve("0.7.2", "en"), None);
+    }
+
+    #[test]
+    fn resolve_tr_without_en_uses_body() {
+        let notes = ReleaseNotes {
+            en: None,
+            tr: Some("## Yeni\n- Türkçe\n".into()),
+            body: Some(BODY_0_7_2.into()),
+        };
+        assert_eq!(
+            first_item(&notes.resolve("0.7.2", "tr").unwrap()),
+            "Show app names instead of raw ids on windows"
+        );
+    }
 
     #[test]
     fn compares_versions_numerically() {

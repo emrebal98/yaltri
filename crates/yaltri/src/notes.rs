@@ -19,7 +19,11 @@ const CHANGELOG: &str = include_str!("../../../CHANGELOG.md");
 
 /// The hand-written file for `version` in `lang`, else English. A
 /// translation without an English file is ignored.
-fn pick<'a>(version: &str, lang: &str, table: &[(&str, &str, &'a str)]) -> Option<&'a str> {
+pub(crate) fn pick<'a>(
+    version: &str,
+    lang: &str,
+    table: &[(&str, &str, &'a str)],
+) -> Option<&'a str> {
     let find = |l: &str| {
         table
             .iter()
