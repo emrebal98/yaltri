@@ -60,7 +60,9 @@ fn notes_table() {
         if version.is_empty() || lang.is_empty() {
             continue;
         }
-        let abs = std::fs::canonicalize(&path).expect("notes file path");
+        // Absolute without `canonicalize`, which gives `\\?\` paths on Windows.
+        let abs = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+            .join(&path);
         table.push_str(&format!(
             "    ({version:?}, {lang:?}, include_str!({:?})),\n",
             abs.display().to_string()

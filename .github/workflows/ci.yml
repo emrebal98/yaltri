@@ -5,11 +5,13 @@ name: CI
 # saved on its own ref or on main, so without main's cache every pull
 # request compiled everything from scratch (~40 min on Linux).
 on:
+  # Docs-only changes skip CI, except the Markdown the app embeds (release
+  # notes and the changelog): those must still build and pass the notes tests.
   pull_request:
-    paths-ignore: ["**.md", "LICENSE"]
+    paths: ["**", "!**.md", "!LICENSE", "notes/**", "CHANGELOG.md"]
   push:
     branches: [main]
-    paths-ignore: ["**.md", "LICENSE"]
+    paths: ["**", "!**.md", "!LICENSE", "notes/**", "CHANGELOG.md"]
   workflow_dispatch:
   # GitHub evicts a cache not used for 7 days. When nothing is merged for a
   # week, main's cache disappears and every pull request builds GPUI and
