@@ -86,30 +86,20 @@ To try the build without releasing: **Actions → Release → Run workflow**.
 
 ### Release notes for users
 
-Settings → About shows each version's notes. Without anything extra it cleans up the `CHANGELOG.md`
-entry (English only). For a nicer text, write it by hand before releasing:
+Settings → About shows each version's changes: the `CHANGELOG.md` entry, cleaned up. Each line can be
+replaced by a note written for users, and **every `feat`, `fix` and `perf` PR must add one** (the `titles`
+check enforces it):
 
-1. When the release PR `chore(main): release x.y.z` is ready to merge (and nothing else is about to
-   land), open a PR `docs(notes): add release notes for x.y.z` with `notes/x.y.z.en.md` and
-   `notes/x.y.z.tr.md`. Write for users: plain words, tool names, no PR numbers. Claude can draft
-   both from the changelog entry and the merged PRs; review them before merging.
-2. Merge the notes PR, check that the release PR title still says the same x.y.z, then merge the
-   release PR. The tag, the build and the update check all pick up the notes.
-   A `feat` or `fix` landing in between can move the version (0.7.3 → 0.8.0); the file would then be
-   ignored, and a test on `main` fails until it is renamed. CI does not run on release-please's PRs,
-   so check the title by hand.
-3. Skipping this is fine: the cleaned changelog entry is shown instead.
+- `notes/<PR number>.en.md` and `notes/<PR number>.tr.md`, e.g. `notes/84.en.md`. Open the PR first to
+  get its number, then add the notes in a commit.
+- One or two plain sentences, for people using Yaltri rather than for developers. Leave out the tool name:
+  the changelog scope adds it (`fix(media): …` shows as "Media: …"). No headings or links.
+- Claude can write both while making the change; review them like the code.
 
-Do not add the notes to the release PR itself: release-please rewrites its branch on every merge.
-
-Format (anything else is shown as plain text, `**` is dropped):
+The version comes from the changelog: a note belongs to the release whose entry lists its PR. So nothing
+names a version, nothing is renamed at release time, and there is no separate notes PR. PRs from before
+this have no notes and show their cleaned commit subject.
 
 ```md
-## New
-- Media: pick which player the media keys control.
-
-## Fixed
-- Search no longer hides Linux apps that share a name.
+Pick which player the media keys control, even while a browser plays a video.
 ```
-
-The English file is required; without a Turkish one, the Turkish UI shows the English text.

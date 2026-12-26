@@ -30,6 +30,17 @@ jobs:
           title=$(gh api "repos/$REPO/pulls/$PR" --jq .title)
           bash scripts/check-commit-title.sh "$title"
 
+      # feat, fix and perf change what users see, so they carry the line
+      # Settings → About shows for them: notes/<PR>.en.md and .tr.md.
+      - name: Release note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          title=$(gh api "repos/$REPO/pulls/$PR" --jq .title)
+          sh scripts/check-pr-notes.sh "$title" "$PR"
+
       # Dependabot's own commit subjects ("Bump ...") are skipped: they are
       # squashed away, and the merged commit takes the (fixed) PR title.
       - name: Commit subjects
