@@ -235,6 +235,7 @@
 "settings.general.check_updates_hint" = "Günde bir kez. Yeni sürüm arka planda iner; sistem tepsisi menüsünden ya da Ayarlar → Hakkında'dan kurabilirsin."
 "settings.about.downloading" = "{version} indiriliyor…"
 "tray.update" = "Güncellemeyi yükle ({version})"
+"tray.whats_new" = "{version} sürümünde neler var"
 "settings.battery.linux_hint_manual" = "Linux'ta alıcıları okumak için udev kuralı gerekir. Komutu kopyalayıp terminalde çalıştır."
 "settings.battery.grant" = "Erişim ver"
 "settings.battery.granting" = "Şifre bekleniyor…"

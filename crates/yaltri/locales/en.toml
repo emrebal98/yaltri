@@ -235,6 +235,7 @@
 "settings.general.check_updates_hint" = "Once a day. A new version downloads in the background; install it from the tray menu or Settings → About."
 "settings.about.downloading" = "Downloading {version}…"
 "tray.update" = "Install update ({version})"
+"tray.whats_new" = "What's new in {version}"
 "settings.battery.linux_hint_manual" = "Linux needs a udev rule to read USB dongles. Copy the command and run it in a terminal."
 "settings.battery.grant" = "Grant access"
 "settings.battery.granting" = "Waiting for password…"

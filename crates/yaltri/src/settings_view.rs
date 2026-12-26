@@ -34,8 +34,15 @@ pub fn open(cx: &mut App) {
     open_at(None, cx);
 }
 
+/// A part of Settings to scroll to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Tool(ToolId),
+    About,
+}
+
 /// Opens settings scrolled to `tool`'s section (the top when `None`).
-pub fn open_at(tool: Option<ToolId>, cx: &mut App) {
+pub fn open_at(tool: Option<Section>, cx: &mut App) {
     if let Some((handle, view)) = cx.global::<Daemon>().settings_window.clone()
         && cx.windows().contains(&handle)
     {
@@ -134,7 +141,7 @@ pub struct SettingsView {
     toast: Option<(bool, SharedString)>,
     scroll: ScrollHandle,
     /// Section to bring to the top on the next render.
-    scroll_to: Option<ToolId>,
+    scroll_to: Option<Section>,
     /// Linux: the battery tool's udev rule is in place (always true
     /// elsewhere), and whether it is being installed.
     udev_installed: bool,
@@ -1754,25 +1761,26 @@ impl Render for SettingsView {
         // Each section is a header followed by its body; remember where each
         // tool's header lands among the scroll's children.
         let first = usize::from(warning.is_some());
-        let mut starts: Vec<(ToolId, usize)> = Vec::new();
+        let mut starts: Vec<(Section, usize)> = Vec::new();
         let mut sections: Vec<AnyElement> = Vec::new();
         sections.extend(self.general_section(p, cx));
         if is_implemented(ToolId::Launcher) {
-            starts.push((ToolId::Launcher, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Launcher), first + sections.len()));
             sections.extend(self.launcher_section(p, cx));
         }
         if is_implemented(ToolId::Picker) {
-            starts.push((ToolId::Picker, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Picker), first + sections.len()));
             sections.extend(self.picker_section(p, cx));
         }
         if is_implemented(ToolId::Battery) {
-            starts.push((ToolId::Battery, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Battery), first + sections.len()));
             sections.extend(self.battery_section(p, cx));
         }
         if is_implemented(ToolId::Media) {
-            starts.push((ToolId::Media, first + sections.len()));
+            starts.push((Section::Tool(ToolId::Media), first + sections.len()));
             sections.extend(self.media_section(p, cx));
         }
+        starts.push((Section::About, first + sections.len()));
         sections.extend(self.about_section(p, cx));
         if let Some(tool) = self.scroll_to.take()
             && let Some(&(_, ix)) = starts.iter().find(|(t, _)| *t == tool)

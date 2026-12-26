@@ -67,6 +67,11 @@ pub struct Daemon {
     pub media_debounce: crate::media::Debounce,
     /// Where the updater stands (`update`).
     pub update: UpdateState,
+    /// Version the user updated from this session (`None`: no update since
+    /// the notes were last seen). Settings → About lists notes since then.
+    pub whats_new_from: Option<String>,
+    /// The tray shows "What's new" until it is clicked.
+    pub whats_new_pending: bool,
     /// GNOME desktops: our shortcuts live there as custom shortcuts (see
     /// `gnome_keys`), plus the specs last applied. `None` elsewhere.
     #[cfg(target_os = "linux")]
@@ -161,6 +166,8 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
                 hotkeys_suspended: false,
                 media_debounce: crate::media::Debounce::default(),
                 update: UpdateState::Idle,
+                whats_new_from: None,
+                whats_new_pending: false,
                 #[cfg(target_os = "linux")]
                 gnome,
                 #[cfg(target_os = "linux")]
@@ -168,6 +175,7 @@ pub fn run(paths: Paths, session: Session, initial: Option<Command>) -> Result<(
                 files: None,
                 apps: None,
             };
+            daemon.check_whats_new();
             daemon.start_platform_services(cx);
             daemon.rebuild_search();
             cx.set_global(daemon);
@@ -291,13 +299,25 @@ impl Daemon {
             })
         };
         let mut items: Vec<Option<tray::MenuEntry>> = Vec::new();
-        if let UpdateState::Ready { release, .. } = &self.update {
-            items.push(entry(
-                &crate::i18n::tf("tray.update", &[("version", &release.version)]),
-                Command::Update,
-                "download",
-                None,
-            ));
+        let ready = match &self.update {
+            UpdateState::Ready { release, .. } => Some(release.version.as_str()),
+            _ => None,
+        };
+        let head = menu_head(ready.is_some(), self.whats_new_pending);
+        for command in &head {
+            let (label, icon) = match command {
+                Command::Update => (
+                    crate::i18n::tf("tray.update", &[("version", ready.unwrap_or_default())]),
+                    "download",
+                ),
+                _ => (
+                    crate::i18n::tf("tray.whats_new", &[("version", update::VERSION)]),
+                    "sparkles",
+                ),
+            };
+            items.push(entry(&label, *command, icon, None));
+        }
+        if !head.is_empty() {
             items.push(None);
         }
         items.extend(
@@ -606,6 +626,46 @@ impl Daemon {
         self.apply_hotkeys(cx);
     }
 
+    /// Startup: compares the last version whose notes were seen with this one.
+    fn check_whats_new(&mut self) {
+        let last_seen = self.settings.general.last_seen_version.clone();
+        match crate::notes::startup(&last_seen, update::VERSION) {
+            crate::notes::Startup::Updated { from } => {
+                self.whats_new_from = Some(from);
+                self.whats_new_pending = true;
+            }
+            crate::notes::Startup::Same => {}
+            crate::notes::Startup::Fresh | crate::notes::Startup::Downgraded => {
+                self.settings.general.last_seen_version = update::VERSION.to_owned();
+                if let Err(e) = self.settings.save(&self.paths.settings_file()) {
+                    tracing::warn!("saving the seen version failed: {e:#}");
+                }
+            }
+        }
+    }
+
+    /// The user opened What's new: drop the tray item and remember it.
+    fn mark_whats_new_seen(&mut self, cx: &mut App) {
+        self.whats_new_pending = false;
+        if self.settings.general.last_seen_version != update::VERSION {
+            let mut settings = self.settings.clone();
+            settings.general.last_seen_version = update::VERSION.to_owned();
+            if let Err(e) = self.update_settings(settings, cx) {
+                tracing::warn!("saving the seen version failed: {e:#}");
+            }
+        }
+        self.refresh_tray_menu();
+    }
+
+    fn refresh_tray_menu(&mut self) {
+        let menu = self.tray_menu();
+        if let Some(tray) = self.tray.as_mut()
+            && let Err(e) = tray.set_menu(menu)
+        {
+            tracing::warn!("updating tray menu failed: {e:#}");
+        }
+    }
+
     /// Persists `settings` and re-applies everything that depends on them.
     pub fn update_settings(&mut self, settings: Settings, cx: &mut App) -> Result<()> {
         settings.save(&self.paths.settings_file())?;
@@ -791,8 +851,10 @@ fn handle(cmd: Command, cx: &mut App) {
         Command::Toggle(ToolId::Media) => {}
         Command::Media(action) => crate::media::handle(action, cx),
         Command::Settings => settings_view::open(cx),
-        // Wired up with the tray item.
-        Command::WhatsNew => {}
+        Command::WhatsNew => {
+            settings_view::open_at(Some(settings_view::Section::About), cx);
+            cx.update_global::<Daemon, _>(|daemon, cx| daemon.mark_whats_new_seen(cx));
+        }
         Command::Update => match cx.global::<Daemon>().update.clone() {
             UpdateState::Ready { release, file } => match update::install(&file) {
                 Ok(()) => {
@@ -882,5 +944,34 @@ fn set_update_state(state: UpdateState, cx: &mut App) {
         {
             tracing::warn!("updating tray menu failed: {e:#}");
         }
+    }
+}
+
+/// What goes above the tools in the tray menu, in order: Install first,
+/// since it is the one that does something.
+fn menu_head(update_ready: bool, whats_new: bool) -> Vec<Command> {
+    let mut head = Vec::new();
+    if update_ready {
+        head.push(Command::Update);
+    }
+    if whats_new {
+        head.push(Command::WhatsNew);
+    }
+    head
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_head_orders_install_first() {
+        assert_eq!(
+            menu_head(true, true),
+            vec![Command::Update, Command::WhatsNew]
+        );
+        assert_eq!(menu_head(false, true), vec![Command::WhatsNew]);
+        assert_eq!(menu_head(true, false), vec![Command::Update]);
+        assert!(menu_head(false, false).is_empty());
     }
 }
