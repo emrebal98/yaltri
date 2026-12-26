@@ -37,3 +37,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    ignore:
+      # The tag is the Rust version CI installs, and rustfmt is pinned on
+      # purpose (see ci.yml): bump it by hand and reformat in the same commit.
+      # Dependabot proposes tags that are not real Rust releases.
+      - dependency-name: dtolnay/rust-toolchain
