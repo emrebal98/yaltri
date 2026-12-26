@@ -74,11 +74,11 @@ mod imp {
         /// `menu`: `None` entries are separators.
         pub fn spawn(tx: CommandSender, menu: Vec<Option<MenuEntry>>) -> Result<Self> {
             let menu_tx = tx.clone();
-            MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
                 if let Ok(cmd) = event.id.0.parse::<Command>() {
                     let _ = menu_tx.unbounded_send(cmd);
                 }
-            }));
+            })));
             TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
                 if let TrayIconEvent::Click {
                     id,
