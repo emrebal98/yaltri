@@ -80,7 +80,7 @@ impl ReleaseNotes {
 fn fetch_notes(tag: &str, version: &str, body: Option<String>) -> ReleaseNotes {
     let fetch = |lang: &str| {
         let url = format!("{NOTES_URL}/{tag}/notes/{version}.{lang}.md");
-        match curl(&["--max-time", "10", &url]) {
+        match curl(&["--connect-timeout", "3", "--max-time", "10", &url]) {
             Ok(bytes) => String::from_utf8(bytes).ok(),
             Err(e) => {
                 tracing::debug!("no {lang} notes for {version}: {e:#}");
@@ -88,11 +88,21 @@ fn fetch_notes(tag: &str, version: &str, body: Option<String>) -> ReleaseNotes {
             }
         }
     };
-    ReleaseNotes {
-        en: fetch("en"),
-        tr: fetch("tr"),
-        body,
-    }
+    gather_notes(fetch, body)
+}
+
+/// Fetches both languages with `fetch` at the same time, so a slow host
+/// delays the update check once, not twice.
+fn gather_notes(
+    fetch: impl Fn(&str) -> Option<String> + Sync,
+    body: Option<String>,
+) -> ReleaseNotes {
+    let (en, tr) = std::thread::scope(|scope| {
+        let tr = scope.spawn(|| fetch("tr"));
+        let en = fetch("en");
+        (en, tr.join().ok().flatten())
+    });
+    ReleaseNotes { en, tr, body }
 }
 
 /// Where the updater stands; the tray and Settings show it.
@@ -362,6 +372,27 @@ mod tests {
         );
 
         assert_eq!(ReleaseNotes::default().resolve("0.7.2", "en"), None);
+    }
+
+    #[test]
+    fn notes_are_fetched_in_parallel() {
+        // Each fetch takes 300 ms; one after the other would be 600 ms, and
+        // the update check waits for both.
+        let start = std::time::Instant::now();
+        let notes = gather_notes(
+            |lang| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                Some(lang.to_owned())
+            },
+            None,
+        );
+        assert_eq!(notes.en.as_deref(), Some("en"));
+        assert_eq!(notes.tr.as_deref(), Some("tr"));
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(550),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     #[test]
