@@ -32,7 +32,7 @@ interprocess = "2.4"
 jwalk = "0.9"
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 memchr = "2.8"
-notify = "8.2"
+notify = "9.0"
 nucleo-matcher = "0.3"
 open = "5"
 serde = { version = "1", features = ["derive"] }
