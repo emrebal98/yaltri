@@ -312,7 +312,7 @@ impl Daemon {
                 ),
                 _ => (
                     crate::i18n::tf("tray.whats_new", &[("version", update::VERSION)]),
-                    "sparkles",
+                    "scroll-text",
                 ),
             };
             items.push(entry(&label, *command, icon, None));
