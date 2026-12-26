@@ -7,8 +7,6 @@
 //! group (changelog), `* ` / `- ` an item; anything else in a notes file is a
 //! paragraph.
 
-#![allow(dead_code)] // Until Settings → About uses it (Task 6).
-
 use crate::update::is_newer;
 
 /// `(version, lang, contents)` of every `notes/<version>.<lang>.md`
