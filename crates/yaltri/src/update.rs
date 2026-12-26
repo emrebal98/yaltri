@@ -1,7 +1,8 @@
 //! Updates from GitHub releases. The daemon checks once a day (Settings →
 //! General can turn that off) and when the user asks; a newer release is
 //! downloaded in the background, checked against the SHA-256 GitHub
-//! publishes for it, and installed when the user picks "Restart to update".
+//! publishes for it, and installed when the user picks "Install update"
+//! (tray menu or Settings → About).
 //!
 //! - Windows: the downloaded `.exe` is started; like any download it
 //!   installs itself over the running copy (see `install`) and starts again.
@@ -49,7 +50,7 @@ pub enum UpdateState {
     /// Newer release this copy cannot install itself: link to the page.
     Available(Release),
     Downloading(Release),
-    /// Downloaded and verified; installs on "Restart to update".
+    /// Downloaded and verified; installs on "Install update".
     Ready {
         release: Release,
         file: PathBuf,

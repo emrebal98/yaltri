@@ -819,7 +819,7 @@ fn handle(cmd: Command, cx: &mut App) {
 }
 
 /// Looks for a newer release and, when this copy can install it, downloads
-/// it in the background; "Restart to update" then appears in the tray and
+/// it in the background; "Install update" then appears in the tray and
 /// Settings. Does nothing while a check or download is running or an update
 /// is waiting.
 pub fn check_update(cx: &mut App) {

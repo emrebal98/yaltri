@@ -232,7 +232,7 @@
 "color.gray" = "Gray"
 "color.dark_gray" = "Dark gray"
 "settings.general.check_updates" = "Check for updates automatically"
-"settings.general.check_updates_hint" = "Once a day. A new version downloads in the background and installs when you restart Yaltri."
+"settings.general.check_updates_hint" = "Once a day. A new version downloads in the background; install it from the tray menu or Settings → About."
 "settings.about.downloading" = "Downloading {version}…"
 "tray.update" = "Install update ({version})"
 "settings.battery.linux_hint_manual" = "Linux needs a udev rule to read USB dongles. Copy the command and run it in a terminal."

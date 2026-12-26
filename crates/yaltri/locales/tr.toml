@@ -232,7 +232,7 @@
 "color.gray" = "Gri"
 "color.dark_gray" = "Koyu gri"
 "settings.general.check_updates" = "Güncellemeleri otomatik denetle"
-"settings.general.check_updates_hint" = "Günde bir kez. Yeni sürüm arka planda iner, Yaltri'yi yeniden başlatınca kurulur."
+"settings.general.check_updates_hint" = "Günde bir kez. Yeni sürüm arka planda iner; sistem tepsisi menüsünden ya da Ayarlar → Hakkında'dan kurabilirsin."
 "settings.about.downloading" = "{version} indiriliyor…"
 "tray.update" = "Güncellemeyi yükle ({version})"
 "settings.battery.linux_hint_manual" = "Linux'ta alıcıları okumak için udev kuralı gerekir. Komutu kopyalayıp terminalde çalıştır."
