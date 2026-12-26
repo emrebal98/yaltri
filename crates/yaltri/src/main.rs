@@ -10,6 +10,7 @@ mod i18n;
 mod install;
 mod launcher;
 mod media;
+mod notes;
 mod picker;
 mod picker_zoom;
 mod settings_view;
