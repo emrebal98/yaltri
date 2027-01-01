@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/emrebal98/yaltri/compare/v0.8.0...v0.8.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **apps:** find epic games from the new launcher ([#96](https://github.com/emrebal98/yaltri/issues/96)) ([9691a8f](https://github.com/emrebal98/yaltri/commit/9691a8fb9bd62763e391fb50563a759ce2919a72))
+
 ## [0.8.0](https://github.com/emrebal98/yaltri/compare/v0.7.2...v0.8.0) (2026-12-26)
 
 
