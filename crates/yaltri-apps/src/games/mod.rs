@@ -129,9 +129,7 @@ fn discover_one(launcher: Launcher) -> Vec<App> {
             .flat_map(|r| steam::discover(r))
             .collect(),
         #[cfg(windows)]
-        Launcher::Epic => epic::manifests_dir()
-            .map(|d| epic::discover(&d))
-            .unwrap_or_default(),
+        Launcher::Epic => epic::discover(),
         #[cfg(windows)]
         Launcher::Gog => windows_stores::gog(),
         #[cfg(windows)]
